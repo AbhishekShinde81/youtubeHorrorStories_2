@@ -1,0 +1,222 @@
+"""Horror Studio: one command produces and publishes one episode.
+
+    python -m studio.pipeline                 # full run (respects the daily/alternate cadence)
+    python -m studio.pipeline --force         # ignore cadence
+    python -m studio.pipeline --no-upload     # produce only
+    python -m studio.pipeline --resume output/20261216_190000   # continue a failed run
+    STUDIO_MOCK=1 python -m studio.pipeline --no-upload         # offline dry run, placeholder media
+
+Production unit (each is a module in studio/agents):
+  showrunner -> writer -> designer (characters, costumes, locations) -> director (shots + 3s hook)
+  -> continuity supervisor -> review manager (revise loop) -> packaging (title, thumb, description)
+Render (studio/render): character sheets + location plates -> keyframes (+vision QA) -> narration
+  -> motion -> sound design -> captions + final edit -> thumbnail -> storyboard
+Publish (studio/publish): YouTube upload with AI disclosure, thumbnail, scheduled publish.
+"""
+from __future__ import annotations
+
+import argparse
+import random
+import sys
+import traceback
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+from .agents import continuity, designer, director, packaging, reviewer, showrunner, writer
+from .core import MOCK, STATE_DIR, load_config, log, new_run_dir, read_json, resolution, write_json
+from .llm import LLM
+from .render import assemble, audio, images, motion, visuals, voice
+from .render import thumbnail as thumbnail_mod
+
+HISTORY = STATE_DIR / "history.json"
+
+
+def due_today(config: dict, history: dict) -> bool:
+    last = history.get("last_published_date")
+    if not last:
+        return True
+    gap = (date.today() - date.fromisoformat(last)).days
+    return gap >= (2 if config["schedule"]["cadence"] == "alternate" else 1)
+
+
+# ------------------------------------------------------------------ pre-production
+def preproduction(llm: LLM, config: dict, history: dict, run_dir: Path, ep: dict) -> dict:
+    if "pitch" not in ep:
+        ep["pitch"] = showrunner.run(llm, config, history)
+        log("showrunner", f"{ep['pitch']['style']} | {ep['pitch']['logline']}")
+        write_json(run_dir / "episode.json", ep)
+    pitch = ep["pitch"]
+
+    if "review" not in ep:
+        story = writer.write(llm, config, pitch)
+        review = None
+        for rnd in range(config["review"]["max_revisions"] + 1):
+            ep["story"] = story
+            ep["bible"] = designer.run(llm, pitch, story)
+            shots = director.shots(llm, config, pitch, story, ep["bible"])
+            hook = director.hook(llm, pitch, story, ep["bible"], shots)
+            issues = continuity.deterministic(story, ep["bible"], shots)
+            report = continuity.supervise(llm, ep["bible"], shots, hook)
+            ep.update(shots=shots, hook=hook, continuity={"deterministic": issues, "supervisor": report})
+            review = reviewer.review(llm, pitch, story, hook, shots, history)
+            log("review", f"round {rnd + 1}: overall {review.get('overall')} verdict {review.get('verdict')}")
+            ok = (review.get("overall", 0) >= config["review"]["min_score"] and not review.get("blocking_policy_issue"))
+            if ok or rnd == config["review"]["max_revisions"]:
+                break
+            story = writer.revise(llm, config, pitch, story, review.get("notes", []))
+        if review.get("blocking_policy_issue"):
+            raise RuntimeError(f"review manager blocked the episode for policy: {review.get('notes')}")
+        ep["review"] = review
+        write_json(run_dir / "episode.json", ep)
+
+    if "packaging" not in ep:
+        ep["packaging"] = packaging.run(llm, config, pitch, ep["story"], ep["bible"], ep["hook"])
+        write_json(run_dir / "episode.json", ep)
+    return ep
+
+
+# ------------------------------------------------------------------ production
+def production(llm: LLM, config: dict, run_dir: Path, ep: dict) -> dict:
+    size = resolution(config)
+    style = ep["pitch"]["style"]
+    icfg = config["image"]
+    budget = images.Budget(config["motion"].get("max_cost_usd", 0))
+    bible = ep["bible"]
+
+    if not all(c.get("card_image") for c in bible["characters"]):
+        visuals.character_sheets(bible, style, icfg, run_dir, budget)
+        visuals.location_plates(bible, style, icfg, run_dir, size, budget)
+        write_json(run_dir / "episode.json", ep)
+
+    for shot in [ep["hook"], *ep["shots"]]:
+        if shot.get("image") and Path(shot["image"]).exists():
+            continue
+        name = "hook" if shot is ep["hook"] else f"shot_{shot['n']:03d}"
+        res = visuals.keyframe(llm, shot, bible, style, icfg, run_dir / "keyframes" / f"{name}.jpg", size, budget)
+        shot["image"], shot["qa"] = res["image"], res["qa"]
+        write_json(run_dir / "episode.json", ep)
+    log("keyframes", f"done ({len(ep['shots']) + 1} frames)")
+
+    # narration
+    vcfg = config["voice"]
+    narrator = ep["pitch"]["narrator_voice"]
+    vdir = run_dir / "voice"
+    hook = ep["hook"]
+    h = voice.synth(hook["line"], vdir / "hook.mp3", narrator, vcfg, rate="-2%")
+    hook.update(audio=h["path"], words=h["words"], duration=max(h["duration"] + 0.4, 2.2))
+    b = voice.synth(hook["bridge"], vdir / "bridge.mp3", narrator, vcfg)
+    for s in ep["shots"]:
+        r = voice.synth(s["narration"], vdir / f"shot_{s['n']:03d}.mp3", narrator, vcfg)
+        s.update(audio=r["path"], words=r["words"], duration=r["duration"] + vcfg["pause_between_shots_sec"])
+
+    # timeline: hook -> title card -> bridge -> shots -> end card
+    title = ep["packaging"]["title"]
+    title_img = assemble.text_card(Path(ep["shots"][0]["image"]), run_dir / "title_card.jpg", size,
+                                   [(title.upper(), 110 if size[0] > size[1] else 90)], style)
+    first_loc = ep["shots"][0]["location_id"]
+    loc_plate = next((l.get("plate_image") for l in bible["locations"] if l["id"] == first_loc), None)
+    end_img = assemble.text_card(Path(ep["shots"][-1]["image"]), run_dir / "end_card.jpg", size,
+                                 [(config["channel"]["name"].upper(), 120), ("NEW STORY EVERY " +
+                                  ("OTHER DAY" if config["schedule"]["cadence"] == "alternate" else "DAY"), 54)], style)
+    segs = [
+        {**hook, "n": "hook", "camera_move": hook.get("camera_move", "snap_zoom"), "mood": "terror", "ambience": ""},
+        {"n": "title", "image": str(title_img), "duration": 2.0, "camera_move": "static_breathing", "audio": None,
+         "sfx": "horror stinger hit", "mood": "calm_unease", "words": []},
+        {"n": "bridge", "image": loc_plate or ep["shots"][0]["image"], "duration": b["duration"] + 0.4, "audio": b["path"],
+         "words": b["words"], "camera_move": "slow_push_in", "mood": "calm_unease",
+         "ambience": ep["shots"][0].get("ambience", ""), "sfx": ""},
+        *[{**s} for s in ep["shots"]],
+        {"n": "end", "image": str(end_img), "duration": float(config["video"]["end_card_sec"]), "audio": None,
+         "camera_move": "slow_pull_out", "mood": "aftermath", "words": [], "sfx": ""},
+    ]
+    t = 0.0
+    for s in segs:
+        s["start"], s["size"] = t, size
+        t += s["duration"]
+    ep["runtime_sec"] = round(t, 2)
+    log("timeline", f"{len(segs)} segments, {t / 60:.1f} min")
+
+    # motion
+    cdir = run_dir / "clips"
+    cdir.mkdir(exist_ok=True)
+    clips, ai_used = [], []
+    for i, s in enumerate(segs):
+        out = cdir / f"{i:03d}.mp4"
+        if not out.exists():
+            motion.render(s, out, config, style, budget, ai_used)
+        clips.append(out)
+    log("motion", f"{len(clips)} clips rendered ({len(ai_used)} AI clips, paid spend ${budget.spent:.2f})")
+
+    mix = audio.build(config, segs, run_dir)
+    ass = assemble.captions_ass(segs, run_dir / "captions.ass", size, style, config["video"]["caption_words"],
+                                hook) if config["video"]["captions"] else None
+    final = assemble.finalize(clips, mix, ass, run_dir / "final.mp4", config)
+
+    thumb = thumbnail_mod.build(ep["packaging"], bible, style, icfg, run_dir, budget)
+    ep["storyboard"] = visuals.storyboard([ep["hook"], *ep["shots"]], run_dir, title)
+
+    # chapters from act starts
+    chapters, seen = [(0.0, "Cold open")], set()
+    names = ep["packaging"].get("chapter_titles") or []
+    for s in segs:
+        act = s.get("act") if isinstance(s.get("n"), int) else None
+        if act and act not in seen:
+            seen.add(act)
+            chapters.append((s["start"], names[act - 1] if act - 1 < len(names) else f"Part {act}"))
+    ep["description"] = packaging.description(config, ep["packaging"], chapters)
+    ep.update(final_video=str(final), thumbnail=str(thumb), paid_spend_usd=round(budget.spent, 2))
+    for s in segs:  # keep episode.json readable
+        s.pop("size", None)
+    write_json(run_dir / "episode.json", ep)
+    return ep
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--no-upload", action="store_true")
+    ap.add_argument("--resume", type=Path)
+    args = ap.parse_args()
+
+    config = load_config()
+    history = read_json(HISTORY, {}) or {}
+    if not args.force and not args.resume and not due_today(config, history):
+        log("pipeline", f"not due today (cadence={config['schedule']['cadence']}, last={history.get('last_published_date')}); exiting")
+        return 0
+
+    run_dir = args.resume or new_run_dir()
+    ep = read_json(run_dir / "episode.json", {}) or {}
+    llm = LLM(config["llm"])
+    log("pipeline", f"run dir {run_dir}{' (MOCK)' if MOCK else ''}")
+    try:
+        preproduction(llm, config, history, run_dir, ep)
+        production(llm, config, run_dir, ep)
+        if not args.no_upload and not MOCK:
+            from .publish import youtube
+            tags = list(dict.fromkeys(ep["packaging"].get("tags", []) + config["youtube"]["default_tags"]))
+            ep["youtube"] = youtube.upload(config, Path(ep["final_video"]), Path(ep["thumbnail"]),
+                                           ep["packaging"]["title"], ep["description"], tags)
+            write_json(run_dir / "episode.json", ep)
+    except Exception:
+        traceback.print_exc()
+        log("pipeline", f"FAILED. Resume with: python -m studio.pipeline --resume {run_dir}")
+        return 1
+
+    if not MOCK:
+        history.setdefault("premises", []).append(ep["pitch"]["logline"])
+        history.setdefault("styles", []).append(ep["pitch"]["style"])
+        history.setdefault("subgenres", []).append(ep["pitch"]["subgenre"])
+        history.setdefault("episodes", []).append({
+            "date": datetime.now(timezone.utc).date().isoformat(), "title": ep["packaging"]["title"],
+            "style": ep["pitch"]["style"], "score": ep["review"].get("overall"),
+            "url": (ep.get("youtube") or {}).get("url")})
+        if ep.get("youtube"):
+            history["last_published_date"] = date.today().isoformat()
+        write_json(HISTORY, history)
+    log("pipeline", f"done: {ep['final_video']} ({ep['runtime_sec']}s), review score {ep['review'].get('overall')}")
+    return 0
+
+
+if __name__ == "__main__":
+    random.seed()
+    sys.exit(main())

@@ -1,0 +1,120 @@
+# Horror Studio: every behavioural knob lives here, nothing is hard-coded in studio/.
+
+channel:
+  name: "Midnight Archive"            # used in descriptions and the end card
+  language: "en"
+  format: "long"                      # "long" = 16:9 1920x1080 | "short" = 9:16 1080x1920
+  target_minutes: 4                   # long format target length (narration drives the real length)
+  short_max_seconds: 58               # used when format = "short"
+
+schedule:
+  cadence: "alternate"                # "daily" | "alternate" (every other day)
+  publish_hour_utc: 14                # YouTube publishAt hour; the workflow runs a few hours earlier
+  publish_mode: "scheduled"           # "private" (you review first) | "scheduled" (auto public at publish hour) | "public"
+
+llm:
+  provider: "gemini"                  # "gemini" | "anthropic" | "openai_compat" (OpenRouter, Groq, Together...)
+  temperature: 0.9
+  gemini:
+    model: "gemini-2.5-flash"         # model ids drift: check aistudio.google.com/models
+  anthropic:
+    model: "claude-sonnet-5-5"
+  openai_compat:
+    base_url: "https://openrouter.ai/api/v1"
+    model: "google/gemini-2.5-flash"
+    api_key_env: "OPENROUTER_API_KEY"
+
+# Story-by-story visual theme. The showrunner picks one per story (weighted),
+# never the same one twice in a row. Add or remove freely; keys must exist in studio/render/styles.py.
+styles:
+  realistic_cinematic: 4
+  vintage_film: 2
+  found_footage_vhs: 2
+  cartoon_3d: 1
+  cartoon_2d: 1
+  dark_anime: 1
+  graphic_novel: 1
+
+subgenres:
+  - "folk horror in a remote village"
+  - "haunted house with a family secret"
+  - "urban legend that turns out true"
+  - "cursed object bought second-hand"
+  - "night-shift worker encounters something wrong"
+  - "isolated road trip gone wrong"
+  - "possession told from a sibling's view"
+  - "cosmic dread at sea"
+  - "creature in the woods"
+  - "Indian village folklore (churel, brahmarakshas, pishach)"
+  - "abandoned hospital or asylum"
+  - "rules-based horror (follow the rules or die)"
+
+writer:
+  history_window: 40                  # premises/twists shown to the writer to avoid repeats
+  narration_wpm: 145                  # used to size the script to target length
+
+review:
+  min_score: 8.0                      # 0-10; below this the story is revised
+  max_revisions: 2
+
+image:
+  provider: "cloudflare"              # "cloudflare" (free tier) | "fal" (paid, best character consistency) | "pollinations" (no signup, low res)
+  reference_provider: ""              # "" = free. Set "fal" to render character shots with sheet references (paid)
+  cloudflare:
+    model: "@cf/black-forest-labs/flux-1-schnell"   # free tier ~100 images/day; 1024x1024, cropped to frame
+    steps: 6
+  fal:
+    t2i_model: "fal-ai/nano-banana"
+    edit_model: "fal-ai/nano-banana/edit"   # takes character sheets as references -> same face and costume every shot
+    cost_per_image_usd: 0.04
+  pollinations:
+    request_delay_sec: 46             # anonymous tier: one image per 45 s, max 768x768 area
+  vision_qa: true                     # LLM compares each keyframe to the character sheet and regenerates on mismatch
+  vision_qa_max_retries: 1
+
+motion:
+  provider: "kenburns"                # "kenburns" (free: camera moves, shake, flicker, fog) | "fal" (paid AI image-to-video)
+  mode: "key_shots"                   # "key_shots" = AI motion only on shots the director marks key | "all"
+  max_ai_shots: 10                    # hard cap per video to bound cost
+  max_cost_usd: 0.0                   # whole-video paid budget (images + motion); past it the pipeline falls back to free
+  fal:
+    model: "fal-ai/kling-video/v2.5-turbo/standard/image-to-video"
+    cost_per_second_usd: 0.05         # used for the budget guard only; check fal.ai/pricing
+    clip_seconds: 5
+
+voice:
+  provider: "edge-tts"                # free
+  rate: "-6%"
+  pitch: "-2Hz"
+  # Narrator voices the showrunner can cast per story (edge-tts ids)
+  narrators:
+    - {id: "en-US-GuyNeural",       vibe: "deep, calm, deadpan male"}
+    - {id: "en-US-ChristopherNeural", vibe: "grave, authoritative male"}
+    - {id: "en-GB-RyanNeural",      vibe: "British, measured, unsettling male"}
+    - {id: "en-US-AriaNeural",      vibe: "soft, intimate female"}
+    - {id: "en-GB-SoniaNeural",     vibe: "British, clinical female"}
+    - {id: "en-IN-PrabhatNeural",   vibe: "Indian English male, folklore storyteller"}
+    - {id: "en-IN-NeerjaNeural",    vibe: "Indian English female, folklore storyteller"}
+  pause_between_shots_sec: 0.35
+
+audio:
+  music_source: "freesound"           # CC0 only. "freesound" | "local" (assets/music)
+  sfx_source: "freesound"
+  music_db: -20
+  sfx_db: -10
+  ambience_db: -24
+  loudness_lufs: -14                  # YouTube normalises to about -14 LUFS
+
+video:
+  fps: 30
+  crossfade_sec: 0.25
+  film_grain: true
+  captions: true
+  caption_words: 3
+  end_card_sec: 4
+
+youtube:
+  category_id: "24"                   # Entertainment
+  default_tags: ["horror stories", "scary stories", "horror", "creepy", "animated horror"]
+  contains_synthetic_media: true      # YouTube AI disclosure flag: keep true for realistic AI footage
+  made_for_kids: false
