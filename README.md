@@ -44,6 +44,8 @@ Optional paid switches (off by default, budget-capped by `motion.max_cost_usd`):
 
 ## Setup (about 30 minutes, once)
 
+Beginner, click-by-click version: [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md).
+
 1. **Gemini key**: [aistudio.google.com](https://aistudio.google.com) → Get API key.
 2. **Cloudflare**: free account → Workers AI → copy your Account ID, create an API token with
    the "Workers AI" permission.
