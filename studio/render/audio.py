@@ -3,13 +3,12 @@ music ducked under the voice, loudness-normalised for YouTube. All sounds are CC
 from __future__ import annotations
 
 import hashlib
-import os
 import random
 from pathlib import Path
 
 import requests
 
-from ..core import ASSETS, MOCK, STATE_DIR, ffmpeg, log
+from ..core import ASSETS, MOCK, STATE_DIR, env, ffmpeg, log
 
 CACHE = STATE_DIR / "sound_cache"
 MOOD_KEYWORDS = {
@@ -21,7 +20,7 @@ MOOD_KEYWORDS = {
 
 
 def _freesound(query: str, kind: str) -> Path | None:
-    key = os.environ.get("FREESOUND_API_KEY")
+    key = env("FREESOUND_API_KEY")
     if MOCK or not key or not query:
         return None
     dest = CACHE / kind / (hashlib.sha1(query.lower().encode()).hexdigest()[:16] + ".mp3")

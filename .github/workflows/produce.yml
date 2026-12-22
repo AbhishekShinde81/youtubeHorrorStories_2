@@ -45,6 +45,14 @@ jobs:
           key: sounds-${{ github.run_id }}
           restore-keys: sounds-
 
+      # Saved progress from an unfinished run: the pipeline continues from the last finished step
+      - name: Restore saved progress
+        uses: actions/cache/restore@v4
+        with:
+          path: output
+          key: progress-${{ github.run_id }}
+          restore-keys: progress-
+
       - name: Write YouTube token
         run: |
           if [ -n "$YOUTUBE_TOKEN_JSON" ]; then printf '%s' "$YOUTUBE_TOKEN_JSON" > token.json; fi
@@ -68,6 +76,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
+
+      - name: Save progress for the next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: output
+          key: progress-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Save channel history
         if: always()

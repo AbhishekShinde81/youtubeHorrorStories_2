@@ -12,7 +12,6 @@ Without references, consistency comes from the production bible: every character
 from __future__ import annotations
 
 import base64
-import os
 import time
 import urllib.parse
 from pathlib import Path
@@ -20,7 +19,7 @@ from pathlib import Path
 import requests
 from PIL import Image, ImageDraw, ImageFont
 
-from ..core import FONTS, MOCK, log
+from ..core import FONTS, MOCK, env, log
 
 _last_call = {"pollinations": 0.0}
 
@@ -71,8 +70,8 @@ def _placeholder(prompt: str, out: Path, size: tuple[int, int], seed: int) -> No
 
 
 def _cloudflare(prompt: str, cfg: dict, seed: int, size) -> bytes:
-    acct = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
-    token = os.environ.get("CLOUDFLARE_API_TOKEN")
+    acct = env("CLOUDFLARE_ACCOUNT_ID")
+    token = env("CLOUDFLARE_API_TOKEN")
     if not acct or not token:
         raise RuntimeError("images: CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN not set")
     model = cfg["cloudflare"]["model"]
@@ -82,6 +81,9 @@ def _cloudflare(prompt: str, cfg: dict, seed: int, size) -> bytes:
     r = requests.post(f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{model}",
                       headers={"Authorization": f"Bearer {token}"}, json=body, timeout=180)
     if r.status_code >= 400:
+        if "7003" in r.text or "7000" in r.text:
+            raise RuntimeError("cloudflare: request could not be routed; CLOUDFLARE_ACCOUNT_ID looks wrong "
+                               "(it must be the 32-character Account ID from the Workers AI page)")
         raise RuntimeError(f"cloudflare {r.status_code}: {r.text[:300]}")
     if r.headers.get("content-type", "").startswith("image/"):
         return r.content
@@ -95,9 +97,13 @@ def _pollinations(prompt: str, cfg: dict, seed: int, size) -> bytes:
     w, h = size
     scale = (768 * 768 / (w * h)) ** 0.5
     url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt[:1500], safe="")
-    r = requests.get(url, params={"width": int(w * scale), "height": int(h * scale), "seed": seed},
-                     timeout=180)
-    _last_call["pollinations"] = time.time()
+    for _ in range(6):
+        r = requests.get(url, params={"width": int(w * scale), "height": int(h * scale), "seed": seed},
+                         timeout=180)
+        _last_call["pollinations"] = time.time()
+        if r.status_code not in (402, 429, 503):
+            break
+        time.sleep(min(int(r.headers.get("Retry-After", "15") or 15), 60) + 5)
     if r.status_code >= 400:
         raise RuntimeError(f"pollinations {r.status_code}: {r.text[:200]}")
     return r.content
@@ -109,7 +115,7 @@ def _data_uri(path: Path) -> str:
 
 def fal_run(model: str, payload: dict, timeout_sec: int = 900) -> dict:
     """Submit to fal's queue API and wait for the result."""
-    key = os.environ.get("FAL_KEY")
+    key = env("FAL_KEY")
     if not key:
         raise RuntimeError("FAL_KEY not set")
     h = {"Authorization": f"Key {key}"}
@@ -151,7 +157,7 @@ def _with_retries(provider, prompt, cfg, seed, size, refs) -> bytes:
             raise
         except Exception as exc:  # noqa: BLE001
             log("images", f"{provider} attempt {attempt + 1} failed: {str(exc)[:200]}")
-            if attempt == 2 or "daily free allocation" in str(exc) or " 4029" in str(exc):
+            if attempt == 2 or any(m in str(exc) for m in ("daily free allocation", " 4029", "looks wrong")):
                 raise
             time.sleep(10 * (attempt + 1))
     raise RuntimeError("unreachable")

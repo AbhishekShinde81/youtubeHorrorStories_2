@@ -51,3 +51,22 @@ def build(pack: dict, bible: dict, style_name: str, cfg: dict, run_dir: Path, bu
     out = run_dir / "thumbnail.jpg"
     im.save(out, quality=90, optimize=True)
     return out
+
+
+def from_frame(pack: dict, frame: Path, style_name: str, run_dir: Path) -> Path:
+    """Fallback thumbnail: the hook keyframe with the same text treatment."""
+    style = styles.get(style_name)
+    im = Image.open(frame).convert("RGB").resize((1280, 720))
+    im = ImageEnhance.Contrast(im).enhance(1.3)
+    d = ImageDraw.Draw(im)
+    text = pack["thumbnail"]["text"].upper()
+    size = 140
+    font = ImageFont.truetype(str(FONTS / style["font"]), size)
+    while d.textlength(text, font=font) > im.width * 0.9 and size > 50:
+        size -= 6
+        font = ImageFont.truetype(str(FONTS / style["font"]), size)
+    d.text(((im.width - d.textlength(text, font=font)) / 2, im.height - size * 1.4), text, font=font,
+           fill=style["thumb_text_color"], stroke_width=10, stroke_fill=(0, 0, 0))
+    out = run_dir / "thumbnail.jpg"
+    im.save(out, quality=90)
+    return out

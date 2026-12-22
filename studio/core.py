@@ -18,6 +18,11 @@ OUTPUT_ROOT = ROOT / "output"
 MOCK = os.environ.get("STUDIO_MOCK") == "1"  # offline dry-run: no network, placeholder media
 
 
+def env(name: str) -> str:
+    """Secret from the environment with stray whitespace/quotes removed (common copy-paste slip)."""
+    return (os.environ.get(name) or "").strip().strip('"').strip("'").strip()
+
+
 def log(stage: str, msg: str) -> None:
     print(f"[{datetime.now().strftime('%H:%M:%S')}] {stage}: {msg}", flush=True)
 

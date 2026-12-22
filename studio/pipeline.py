@@ -24,11 +24,32 @@ from pathlib import Path
 
 from .agents import continuity, designer, director, packaging, reviewer, showrunner, writer
 from .core import MOCK, STATE_DIR, load_config, log, new_run_dir, read_json, resolution, write_json
+from . import preflight
 from .llm import LLM
 from .render import assemble, audio, images, motion, visuals, voice
 from .render import thumbnail as thumbnail_mod
 
 HISTORY = STATE_DIR / "history.json"
+
+
+def find_unfinished(max_age_days: int = 4) -> Path | None:
+    """Latest run folder that has saved progress but no finished episode. Finished folders older
+    than the newest one are deleted so the CI cache stays small."""
+    from .core import OUTPUT_ROOT
+    import shutil
+    dirs = sorted((d for d in OUTPUT_ROOT.glob("*") if (d / "episode.json").exists()), reverse=True)
+    for d in dirs[1:]:
+        if (read_json(d / "episode.json", {}) or {}).get("done"):
+            shutil.rmtree(d, ignore_errors=True)
+    for d in dirs:
+        ep = read_json(d / "episode.json", {}) or {}
+        try:
+            age = (datetime.now(timezone.utc) - datetime.strptime(d.name, "%Y%m%d_%H%M%S").replace(tzinfo=timezone.utc)).days
+        except ValueError:
+            continue
+        if not ep.get("done") and ep.get("pitch") and age <= max_age_days:
+            return d
+    return None
 
 
 def due_today(config: dict, history: dict) -> bool:
@@ -88,24 +109,41 @@ def production(llm: LLM, config: dict, run_dir: Path, ep: dict) -> dict:
         visuals.location_plates(bible, style, icfg, run_dir, size, budget)
         write_json(run_dir / "episode.json", ep)
 
-    for shot in [ep["hook"], *ep["shots"]]:
+    prev, fallbacks = None, 0
+    frames = [*ep["shots"], ep["hook"]]  # hook last: it reuses a story shot's look
+    for shot in frames:
         if shot.get("image") and Path(shot["image"]).exists():
+            prev = shot["image"]
             continue
         name = "hook" if shot is ep["hook"] else f"shot_{shot['n']:03d}"
-        res = visuals.keyframe(llm, shot, bible, style, icfg, run_dir / "keyframes" / f"{name}.jpg", size, budget)
-        shot["image"], shot["qa"] = res["image"], res["qa"]
+        out = run_dir / "keyframes" / f"{name}.jpg"
+        try:
+            res = visuals.keyframe(llm, shot, bible, style, icfg, out, size, budget)
+            shot["image"], shot["qa"] = res["image"], res["qa"]
+        except Exception as exc:  # noqa: BLE001 - one bad frame shouldn't end the run
+            fallbacks += 1
+            log("keyframes", f"shot {shot.get('n')} failed ({str(exc)[:150]}); reusing location/previous frame")
+            if fallbacks > max(3, len(frames) // 4):
+                raise RuntimeError(f"too many image failures ({fallbacks}); image service is down. "
+                                   "Progress is saved: the next run continues from here.") from exc
+            shot["image"], shot["qa"] = visuals.fallback_frame(shot, bible, prev, out, size), {"fallback": True}
+        prev = shot["image"]
         write_json(run_dir / "episode.json", ep)
-    log("keyframes", f"done ({len(ep['shots']) + 1} frames)")
+    log("keyframes", f"done ({len(frames)} frames, {fallbacks} fallbacks)")
 
     # narration
     vcfg = config["voice"]
     narrator = ep["pitch"]["narrator_voice"]
     vdir = run_dir / "voice"
     hook = ep["hook"]
-    h = voice.synth(hook["line"], vdir / "hook.mp3", narrator, vcfg, rate="-2%")
+    h = {"path": hook["audio"], "words": hook["words"], "duration": hook["duration"] - 0.4} \
+        if hook.get("audio") and Path(hook["audio"]).exists() and hook.get("words") else voice.synth(hook["line"], vdir / "hook.mp3", narrator, vcfg, rate="-2%")
     hook.update(audio=h["path"], words=h["words"], duration=max(h["duration"] + 0.4, 2.2))
-    b = voice.synth(hook["bridge"], vdir / "bridge.mp3", narrator, vcfg)
+    b = ep.get("bridge_audio") or voice.synth(hook["bridge"], vdir / "bridge.mp3", narrator, vcfg)
+    ep["bridge_audio"] = b
     for s in ep["shots"]:
+        if s.get("audio") and Path(s["audio"]).exists() and s.get("words"):
+            continue
         r = voice.synth(s["narration"], vdir / f"shot_{s['n']:03d}.mp3", narrator, vcfg)
         s.update(audio=r["path"], words=r["words"], duration=r["duration"] + vcfg["pause_between_shots_sec"])
 
@@ -152,8 +190,15 @@ def production(llm: LLM, config: dict, run_dir: Path, ep: dict) -> dict:
                                 hook) if config["video"]["captions"] else None
     final = assemble.finalize(clips, mix, ass, run_dir / "final.mp4", config)
 
-    thumb = thumbnail_mod.build(ep["packaging"], bible, style, icfg, run_dir, budget)
-    ep["storyboard"] = visuals.storyboard([ep["hook"], *ep["shots"]], run_dir, title)
+    try:
+        thumb = thumbnail_mod.build(ep["packaging"], bible, style, icfg, run_dir, budget)
+    except Exception as exc:  # noqa: BLE001 - fall back to the scariest keyframe
+        log("thumbnail", f"generation failed ({str(exc)[:150]}); using the hook frame")
+        thumb = thumbnail_mod.from_frame(ep["packaging"], Path(ep["hook"]["image"]), style, run_dir)
+    try:
+        ep["storyboard"] = visuals.storyboard([ep["hook"], *ep["shots"]], run_dir, title)
+    except Exception as exc:  # noqa: BLE001 - storyboard is a by-product
+        log("storyboard", f"skipped: {exc}")
 
     # chapters from act starts
     chapters, seen = [(0.0, "Cold open")], set()
@@ -184,14 +229,22 @@ def main() -> int:
         log("pipeline", f"not due today (cadence={config['schedule']['cadence']}, last={history.get('last_published_date')}); exiting")
         return 0
 
-    run_dir = args.resume or new_run_dir()
+    upload = not args.no_upload and not MOCK
+    try:
+        preflight.run(config, upload=upload)
+    except preflight.PreflightError as exc:
+        log("preflight", str(exc))
+        return 1
+
+    run_dir = args.resume or find_unfinished() or new_run_dir()
     ep = read_json(run_dir / "episode.json", {}) or {}
     llm = LLM(config["llm"])
-    log("pipeline", f"run dir {run_dir}{' (MOCK)' if MOCK else ''}")
+    log("pipeline", f"run dir {run_dir}{' (resuming saved progress)' if ep else ''}{' (MOCK)' if MOCK else ''}")
     try:
         preproduction(llm, config, history, run_dir, ep)
-        production(llm, config, run_dir, ep)
-        if not args.no_upload and not MOCK:
+        if not (ep.get("final_video") and Path(ep["final_video"]).exists()):
+            production(llm, config, run_dir, ep)
+        if upload and not ep.get("youtube"):
             from .publish import youtube
             tags = list(dict.fromkeys(ep["packaging"].get("tags", []) + config["youtube"]["default_tags"]))
             ep["youtube"] = youtube.upload(config, Path(ep["final_video"]), Path(ep["thumbnail"]),
@@ -199,8 +252,11 @@ def main() -> int:
             write_json(run_dir / "episode.json", ep)
     except Exception:
         traceback.print_exc()
-        log("pipeline", f"FAILED. Resume with: python -m studio.pipeline --resume {run_dir}")
+        log("pipeline", f"FAILED. Progress is saved in {run_dir}; the next run continues from the last finished step.")
         return 1
+
+    ep["done"] = True
+    write_json(run_dir / "episode.json", ep)
 
     if not MOCK:
         history.setdefault("premises", []).append(ep["pitch"]["logline"])

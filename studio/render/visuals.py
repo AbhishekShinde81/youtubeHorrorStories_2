@@ -107,8 +107,10 @@ def _seed_for(shot: dict, bible: dict) -> int:
 
 
 QA_SYSTEM = """You are a continuity checker comparing a generated film frame with character
-reference images. Be practical: small style differences are fine; wrong hair colour, wrong
-age, wrong outfit, wrong gender, extra people, text/watermarks, or deformed faces/hands are not."""
+reference images. Judge ONLY character continuity and defects: wrong hair colour, clearly wrong
+age or gender, a clearly different outfit, visible text or watermark, badly deformed face or
+hands. IGNORE framing, camera distance, pose, composition, lighting and small style or
+accessory differences: those are fine. When unsure, answer ok=true."""
 
 
 def _vision_qa(llm: LLM, img: Path, shot: dict, bible: dict) -> dict:
@@ -128,8 +130,14 @@ def keyframe(llm: LLM, shot: dict, bible: dict, style_name: str, cfg: dict, out:
     extra, seed, qa = "", _seed_for(shot, bible), None
     tries = 1 + (cfg.get("vision_qa_max_retries", 1) if cfg.get("vision_qa") and chars else 0)
     for attempt in range(tries):
-        images.generate(shot_prompt(shot, bible, style_name, extra), out, cfg, size, seed + attempt * 101,
-                        refs=refs, budget=budget)
+        try:
+            images.generate(shot_prompt(shot, bible, style_name, extra), out, cfg, size, seed + attempt * 101,
+                            refs=refs, budget=budget)
+        except Exception as exc:  # noqa: BLE001
+            if attempt > 0 and out.exists():  # keep the first attempt rather than fail
+                log("keyframes", f"retry for shot {shot.get('n')} failed, keeping first image: {exc}")
+                break
+            raise
         if not (cfg.get("vision_qa") and chars):
             break
         try:
@@ -169,3 +177,16 @@ def storyboard(shots: list[dict], run_dir: Path, title: str) -> list[str]:
         page.save(out, quality=88)
         pages.append(str(out))
     return pages
+
+
+def fallback_frame(shot: dict, bible: dict, prev: str | None, out: Path, size) -> str:
+    """Image to use when a keyframe can't be generated: the location plate, else the previous shot."""
+    from shutil import copyfile
+    from .images import fit_to_frame
+    loc = next((l for l in bible["locations"] if l["id"] == shot.get("location_id")), None)
+    src = (loc or {}).get("plate_image") or prev
+    if not src or not Path(src).exists():
+        raise RuntimeError("no fallback image available")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fit_to_frame(Path(src), out, size) if Path(src) != out else copyfile(src, out)
+    return str(out)

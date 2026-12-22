@@ -7,14 +7,13 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 import re
 import time
 from pathlib import Path
 
 import requests
 
-from .core import MOCK, log
+from .core import MOCK, env, log
 
 
 class LLMError(RuntimeError):
@@ -112,7 +111,7 @@ class LLM:
     def _gemini(self, system, prompt, images, t):
         """Tries the configured model, then each fallback. Google retires model ids often
         (a retired id returns 404), so the first id that answers is remembered for the run."""
-        key = os.environ.get("GEMINI_API_KEY") or _missing("GEMINI_API_KEY")
+        key = env("GEMINI_API_KEY") or _missing("GEMINI_API_KEY")
         gcfg = self.cfg["gemini"]
         models = [gcfg["model"], *gcfg.get("fallback_models", [])]
         parts = [{"text": prompt}]
@@ -149,7 +148,7 @@ class LLM:
                         if all("404" in e for e in errors) else ""))
 
     def _anthropic(self, system, prompt, images, t):
-        key = os.environ.get("ANTHROPIC_API_KEY") or _missing("ANTHROPIC_API_KEY")
+        key = env("ANTHROPIC_API_KEY") or _missing("ANTHROPIC_API_KEY")
         content = []
         for img in images:
             mime, data = _b64(img)
@@ -167,7 +166,7 @@ class LLM:
 
     def _openai(self, system, prompt, images, t):
         c = self.cfg["openai_compat"]
-        key = os.environ.get(c.get("api_key_env", "OPENAI_API_KEY")) or _missing(c.get("api_key_env"))
+        key = env(c.get("api_key_env", "OPENAI_API_KEY")) or _missing(c.get("api_key_env"))
         content = [{"type": "text", "text": prompt}]
         for img in images:
             mime, data = _b64(img)
