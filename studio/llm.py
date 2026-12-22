@@ -80,8 +80,11 @@ class LLM:
         raise LLMError(f"unknown llm.provider {self.provider!r}")
 
     def _gemini(self, system, prompt, images, t):
+        """Tries the configured model, then each fallback. Google retires model ids often
+        (a retired id returns 404), so the first id that answers is remembered for the run."""
         key = os.environ.get("GEMINI_API_KEY") or _missing("GEMINI_API_KEY")
-        model = self.cfg["gemini"]["model"]
+        gcfg = self.cfg["gemini"]
+        models = [gcfg["model"], *gcfg.get("fallback_models", [])]
         parts = [{"text": prompt}]
         for img in images:
             mime, data = _b64(img)
@@ -91,13 +94,23 @@ class LLM:
             "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"temperature": t, "responseMimeType": "application/json"},
         }
-        r = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            headers={"x-goog-api-key": key}, json=body, timeout=300)
-        if r.status_code >= 400:
-            raise LLMError(f"gemini {r.status_code}: {r.text[:400]}")
-        cand = r.json()["candidates"][0]
-        return "".join(p.get("text", "") for p in cand["content"]["parts"])
+        errors = []
+        for model in dict.fromkeys(models):
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": key}, json=body, timeout=300)
+            if r.status_code == 404:
+                errors.append(f"{model}: 404 (retired or unknown)")
+                continue
+            if r.status_code >= 400:
+                raise LLMError(f"gemini {model} {r.status_code}: {r.text[:400]}")
+            if gcfg["model"] != model:
+                log("llm", f"gemini model {gcfg['model']!r} unavailable, using {model!r}")
+                gcfg["model"] = model
+            cand = r.json()["candidates"][0]
+            return "".join(p.get("text", "") for p in cand["content"]["parts"])
+        raise LLMError("no Gemini model in config answered: " + "; ".join(errors) +
+                       ". Set llm.gemini.model in config.yaml to a current id from aistudio.google.com")
 
     def _anthropic(self, system, prompt, images, t):
         key = os.environ.get("ANTHROPIC_API_KEY") or _missing("ANTHROPIC_API_KEY")
