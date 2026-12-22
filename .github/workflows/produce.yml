@@ -26,9 +26,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -39,7 +39,7 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Restore sound cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: state/sound_cache
           key: sounds-${{ github.run_id }}
@@ -47,7 +47,7 @@ jobs:
 
       # Saved progress from an unfinished run: the pipeline continues from the last finished step
       - name: Restore saved progress
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: output
           key: progress-${{ github.run_id }}
@@ -78,8 +78,8 @@ jobs:
           FAL_KEY: ${{ secrets.FAL_KEY }}
 
       - name: Save progress for the next run
-        if: always()
-        uses: actions/cache/save@v4
+        if: always() && hashFiles('output/*/episode.json') != ''
+        uses: actions/cache/save@v6
         with:
           path: output
           key: progress-${{ github.run_id }}-${{ github.run_attempt }}
@@ -95,7 +95,7 @@ jobs:
 
       - name: Upload episode package (video, thumbnail, storyboard, character sheets)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: episode-${{ github.run_number }}
           path: |

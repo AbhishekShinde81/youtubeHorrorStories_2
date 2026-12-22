@@ -12,6 +12,7 @@ Without references, consistency comes from the production bible: every character
 from __future__ import annotations
 
 import base64
+import re
 import time
 import urllib.parse
 from pathlib import Path
@@ -75,11 +76,17 @@ def _cloudflare(prompt: str, cfg: dict, seed: int, size) -> bytes:
     if not acct or not token:
         raise RuntimeError("images: CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN not set")
     model = cfg["cloudflare"]["model"]
-    body = {"prompt": prompt[:2000], "seed": seed, "steps": cfg["cloudflare"].get("steps", 6)}
-    if "schnell" not in model:  # schnell is fixed 1024x1024; other models accept a size
-        body.update(width=size[0] if size[0] <= 1920 else 1920, height=min(size[1], 1920))
-    r = requests.post(f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{model}",
-                      headers={"Authorization": f"Bearer {token}"}, json=body, timeout=180)
+    body = {"prompt": prompt[:2000], "steps": min(cfg["cloudflare"].get("steps", 6), 8)}
+    if "schnell" not in model:  # schnell takes only prompt + steps (fixed 1024x1024, no seed)
+        body.update(seed=seed, width=min(size[0], 1920), height=min(size[1], 1920))
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{model}"
+    for _ in range(4):
+        r = requests.post(url, headers={"Authorization": f"Bearer {token}"}, json=body, timeout=180)
+        bad = re.search(r"unevaluated properties '/(\w+)'", r.text) if r.status_code == 400 else None
+        if not bad or bad.group(1) not in body or bad.group(1) == "prompt":
+            break
+        log("images", f"cloudflare model rejects '{bad.group(1)}'; retrying without it")
+        body.pop(bad.group(1))
     if r.status_code >= 400:
         if "7003" in r.text or "7000" in r.text:
             raise RuntimeError("cloudflare: request could not be routed; CLOUDFLARE_ACCOUNT_ID looks wrong "
