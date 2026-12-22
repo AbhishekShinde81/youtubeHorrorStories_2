@@ -10,7 +10,7 @@ channel:
 schedule:
   cadence: "alternate"                # "daily" | "alternate" (every other day)
   publish_hour_utc: 14                # YouTube publishAt hour; the workflow runs a few hours earlier
-  publish_mode: "scheduled"           # "private" (you review first) | "scheduled" (auto public at publish hour) | "public"
+  publish_mode: "private"             # "private" (you review first) | "scheduled" (auto public at publish hour) | "public"
 
 llm:
   provider: "gemini"                  # "gemini" | "anthropic" | "openai_compat" (OpenRouter, Groq, Together...)
