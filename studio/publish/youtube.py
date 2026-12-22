@@ -39,6 +39,26 @@ def publish_time(config: dict) -> datetime | None:
     return t
 
 
+def _clean(text: str) -> str:
+    return text.replace("<", "").replace(">", "")  # the API rejects angle brackets
+
+
+def _tags(tags: list[str]) -> list[str]:
+    """YouTube rejects the whole upload if tags exceed 500 characters in total
+    (a tag with a space counts its quotes too)."""
+    out, total = [], 0
+    for t in tags:
+        t = _clean(str(t)).strip().lstrip("#")[:60]
+        if not t or t.lower() in (o.lower() for o in out):
+            continue
+        cost = len(t) + (2 if " " in t else 0) + (1 if out else 0)
+        if total + cost > 480:
+            break
+        out.append(t)
+        total += cost
+    return out
+
+
 def upload(config: dict, video: Path, thumb: Path | None, title: str, description: str, tags: list[str]) -> dict:
     from googleapiclient.discovery import build
     from googleapiclient.http import MediaFileUpload
@@ -53,7 +73,8 @@ def upload(config: dict, video: Path, thumb: Path | None, title: str, descriptio
         status["publishAt"] = when.isoformat().replace("+00:00", "Z")  # requires privacyStatus=private
     if config["channel"]["format"] == "short" and "#shorts" not in title.lower():
         title = f"{title[:90]} #shorts"
-    body = {"snippet": {"title": title[:100], "description": description, "tags": tags[:30],
+    title, description = _clean(title).strip() or "Untitled horror story", _clean(description)
+    body = {"snippet": {"title": title[:100], "description": description[:4900], "tags": _tags(tags),
                         "categoryId": ycfg["category_id"], "defaultLanguage": config["channel"]["language"]},
             "status": status}
     req = yt.videos().insert(part="snippet,status", body=body,

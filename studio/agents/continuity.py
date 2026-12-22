@@ -31,7 +31,15 @@ def deterministic(story: dict, bible: dict, shots: list[dict]) -> list[str]:
     char_ids = {c["id"] for c in bible["characters"]}
     loc_ids = {l["id"] for l in bible["locations"]}
     last_act = 0
+    by_name = {}
+    for c in bible["characters"]:
+        by_name[c["name"].lower()] = c["id"]
+        by_name[c["name"].split()[0].lower()] = c["id"]
+    loc_by_name = {l["name"].lower(): l["id"] for l in bible["locations"]}
     for s in shots:
+        s["characters"] = [c if c in char_ids else by_name.get(str(c).lower(), c) for c in s.get("characters", [])]
+        if s.get("location_id") not in loc_ids:
+            s["location_id"] = loc_by_name.get(str(s.get("location_id")).lower(), s.get("location_id"))
         bad = [c for c in s.get("characters", []) if c not in char_ids]
         if bad:
             issues.append(f"shot {s['n']}: unknown character ids {bad} (removed)")

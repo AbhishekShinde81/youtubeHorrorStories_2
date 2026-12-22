@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import random
+import time
 from pathlib import Path
 
 import requests
@@ -19,6 +20,9 @@ MOOD_KEYWORDS = {
 }
 
 
+_last_search = [0.0]
+
+
 def _freesound(query: str, kind: str) -> Path | None:
     key = env("FREESOUND_API_KEY")
     if MOCK or not key or not query:
@@ -27,6 +31,10 @@ def _freesound(query: str, kind: str) -> Path | None:
     if dest.exists():
         return dest
     dur = {"sfx": "[0.3 TO 10]", "ambience": "[20 TO 300]", "music": "[30 TO 400]"}[kind]
+    wait = 1.1 - (time.time() - _last_search[0])  # Freesound allows 60 requests/minute
+    if wait > 0:
+        time.sleep(wait)
+    _last_search[0] = time.time()
     try:
         r = requests.get("https://freesound.org/apiv2/search/text/", timeout=30,
                          headers={"Authorization": f"Token {key}"},

@@ -75,8 +75,15 @@ Return JSON:
         c["id"] = str(c["id"]).strip().lower().replace(" ", "_")
         c.setdefault("name", c["id"].replace("_", " ").title())
         c.setdefault("visual_prompt", ", ".join(str(c.get(k, "")) for k in ("age", "gender", "ethnicity_skin_tone", "build_height", "face", "hair") if c.get(k)))
-        if not isinstance(c.get("costume_phases"), list):
-            c["costume_phases"] = []
+        phases = c.get("costume_phases") if isinstance(c.get("costume_phases"), list) else []
+        c["costume_phases"] = []
+        for p in phases:
+            if isinstance(p, dict) and p.get("outfit"):
+                try:
+                    p["from_act"] = int(p.get("from_act") or 1)
+                except (TypeError, ValueError):
+                    p["from_act"] = 1
+                c["costume_phases"].append(p)
     for i, l in enumerate(bible["locations"]):
         l.setdefault("id", f"loc_{i + 1}")
         l["id"] = str(l["id"]).strip().lower().replace(" ", "_")

@@ -43,4 +43,11 @@ def synth(text: str, out: Path, voice: str, cfg: dict, rate: str | None = None) 
                 return {"path": str(out), "duration": probe_duration(out), "words": words}
         except Exception as exc:  # noqa: BLE001 - edge-tts raises assorted network errors
             last = exc
-    raise RuntimeError(f"voice: edge-tts failed for voice {voice}: {last}")
+    backup = "en-US-GuyNeural" if voice != "en-US-GuyNeural" else "en-US-ChristopherNeural"
+    try:  # an occasional voice id is withdrawn; one retry with a stock voice
+        words = asyncio.run(_tts(text, backup, rate or cfg["rate"], cfg["pitch"], out))
+        if out.stat().st_size > 0:
+            return {"path": str(out), "duration": probe_duration(out), "words": words}
+    except Exception as exc:  # noqa: BLE001
+        last = exc
+    raise RuntimeError(f"voice: edge-tts failed for voice {voice} (and backup {backup}): {last}")
