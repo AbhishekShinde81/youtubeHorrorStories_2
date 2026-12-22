@@ -2,7 +2,7 @@
 sends back for revision anything that would hurt retention or break YouTube policy."""
 from __future__ import annotations
 
-from ..llm import LLM
+from ..llm import LLM, as_bool
 
 SYSTEM = """You are the head of content review for a horror YouTube channel with millions of
 subscribers. You are strict. You judge like a viewer who scrolls away at the first boring
@@ -34,8 +34,22 @@ Return JSON: {{"scores":{{"criterion":0}},"overall":0.0,"blocking_policy_issue":
         return {"scores": {c: 8 for c in CRITERIA}, "overall": 8.4, "blocking_policy_issue": False,
                 "notes": [], "verdict": "approve"}
 
-    r = llm.ask_json(SYSTEM, prompt, mock=mock, temperature=0.2)
-    scores = r.get("scores", {})
+    r = llm.ask_json(SYSTEM, prompt, mock=mock, temperature=0.2, required=["scores"])
+    scores = {}
+    for k, v in (r.get("scores") or {}).items():
+        try:
+            scores[k] = float(v)
+        except (TypeError, ValueError):
+            pass
+    r["scores"] = scores
     if scores:
-        r["overall"] = round(sum(float(v) for v in scores.values()) / len(scores), 2)
+        r["overall"] = round(sum(scores.values()) / len(scores), 2)
+    else:
+        try:
+            r["overall"] = float(r.get("overall", 0))
+        except (TypeError, ValueError):
+            r["overall"] = 0.0
+    r["blocking_policy_issue"] = as_bool(r.get("blocking_policy_issue"))
+    if not isinstance(r.get("notes"), list):
+        r["notes"] = [str(r.get("notes"))] if r.get("notes") else []
     return r

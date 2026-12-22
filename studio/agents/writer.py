@@ -44,7 +44,7 @@ def _mock(pitch):
 
 
 def write(llm: LLM, config: dict, pitch: dict) -> dict:
-    story = llm.ask_json(SYSTEM, _prompt(pitch, target_words(config)), mock=lambda: _mock(pitch))
+    story = llm.ask_json(SYSTEM, _prompt(pitch, target_words(config)), mock=lambda: _mock(pitch), required=["acts"])
     return _finalise(story)
 
 
@@ -58,7 +58,7 @@ CURRENT STORY (JSON):
 {_dump(story)}
 
 Return the same JSON shape: {{"working_title":"...","acts":[{{"act":1,"name":"...","paragraphs":["..."]}}],"ending_line":"..."}}"""
-    return _finalise(llm.ask_json(SYSTEM, prompt, mock=lambda: story))
+    return _finalise(llm.ask_json(SYSTEM, prompt, mock=lambda: story, required=["acts"]))
 
 
 def _dump(story):
@@ -67,6 +67,16 @@ def _dump(story):
 
 
 def _finalise(story: dict) -> dict:
+    acts = []
+    for i, a in enumerate(story["acts"], 1):
+        if isinstance(a, str):
+            a = {"act": i, "name": f"Part {i}", "paragraphs": [a]}
+        paras = a.get("paragraphs") or a.get("text") or []
+        if isinstance(paras, str):
+            paras = [p for p in paras.split("\n") if p.strip()]
+        acts.append({"act": i, "name": a.get("name") or f"Part {i}", "paragraphs": [str(p) for p in paras]})
+    story["acts"] = acts
+    story.setdefault("working_title", "Untitled")
     story["full_text"] = "\n\n".join(p for a in story["acts"] for p in a["paragraphs"])
     story["word_count"] = len(story["full_text"].split())
     return story

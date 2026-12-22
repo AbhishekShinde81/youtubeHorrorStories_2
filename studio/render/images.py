@@ -137,6 +137,26 @@ def _fal(prompt: str, cfg: dict, seed: int, size, refs: list[Path]) -> bytes:
     return requests.get(res["images"][0]["url"], timeout=120).content
 
 
+def _with_retries(provider, prompt, cfg, seed, size, refs) -> bytes:
+    for attempt in range(3):
+        try:
+            if provider == "cloudflare":
+                return _cloudflare(prompt, cfg, seed, size)
+            if provider == "pollinations":
+                return _pollinations(prompt, cfg, seed, size)
+            if provider == "fal":
+                return _fal(prompt, cfg, seed, size, refs or [])
+            raise ValueError(f"unknown image provider {provider!r}")
+        except ValueError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            log("images", f"{provider} attempt {attempt + 1} failed: {str(exc)[:200]}")
+            if attempt == 2 or "daily free allocation" in str(exc) or " 4029" in str(exc):
+                raise
+            time.sleep(10 * (attempt + 1))
+    raise RuntimeError("unreachable")
+
+
 def generate(prompt: str, out: Path, cfg: dict, size: tuple[int, int], seed: int = 7,
              refs: list[Path] | None = None, budget: Budget | None = None, fit: bool = True) -> Path:
     """Render one image to `out` at exactly `size` (cropped). Falls back to the free provider
@@ -156,25 +176,18 @@ def generate(prompt: str, out: Path, cfg: dict, size: tuple[int, int], seed: int
     if provider == "fal" and budget is not None and not budget.can_spend(cost):
         provider = "cloudflare"
 
-    for attempt in range(3):
+    chain = [provider] + (["pollinations"] if provider == "cloudflare" else []) + (["cloudflare"] if provider == "fal" else [])
+    for i, prov in enumerate(chain):
         try:
-            if provider == "cloudflare":
-                data = _cloudflare(prompt, cfg, seed, size)
-            elif provider == "pollinations":
-                data = _pollinations(prompt, cfg, seed, size)
-            elif provider == "fal":
-                data = _fal(prompt, cfg, seed, size, refs or [])
-                if budget:
-                    budget.spend(cost)
-            else:
-                raise ValueError(f"unknown image provider {provider!r}")
+            data = _with_retries(prov, prompt, cfg, seed, size, refs)
+            if prov == "fal" and budget:
+                budget.spend(cost)
             raw.write_bytes(data)
             break
         except Exception as exc:  # noqa: BLE001 - provider errors vary widely
-            log("images", f"{provider} attempt {attempt + 1} failed: {str(exc)[:200]}")
-            if attempt == 2:
+            if i == len(chain) - 1:
                 raise
-            time.sleep(10 * (attempt + 1))
+            log("images", f"{prov} unavailable ({str(exc)[:120]}); falling back to {chain[i + 1]}")
     if fit:
         fit_to_frame(raw, out, size)
         raw.unlink(missing_ok=True)

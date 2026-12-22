@@ -60,8 +60,10 @@ Return JSON:
             "pov": "first person", "core_fear": "being counted", "rule_or_mystery": "who is disappearing and why",
             "narrator_voice": narrators[0]["id"], "why_viral": "simple countdown hook"}}
 
-    res = llm.ask_json(SYSTEM, prompt, mock=mock)
+    res = llm.ask_json(SYSTEM, prompt, mock=mock, required=["chosen"])
     chosen = res["chosen"]
+    for k in ("logline", "twist", "setting", "pov", "core_fear", "rule_or_mystery"):
+        chosen.setdefault(k, "")
     if chosen.get("narrator_voice") not in {n["id"] for n in narrators}:
         chosen["narrator_voice"] = narrators[0]["id"]
     return {"style": style, "subgenre": subgenre, **chosen}

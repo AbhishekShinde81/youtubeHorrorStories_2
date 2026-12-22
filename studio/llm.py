@@ -36,6 +36,33 @@ def _extract_json(text: str):
         return json.loads(text[: end + 1])
 
 
+def _shape(data, required: list[str] | None):
+    if not required:
+        return data
+    if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict) and required[0] in data[0]:
+        data = data[0]
+    if isinstance(data, list):
+        if len(required) == 1:
+            return {required[0]: data}
+        if len(data) == 1 and isinstance(data[0], dict):
+            data = data[0]
+    if not isinstance(data, dict):
+        raise ValueError(f"expected a JSON object with keys {required}, got {type(data).__name__}")
+    missing = [k for k in required if k not in data]
+    if len(missing) == 1 and len(required) == 1:
+        lists = [v for v in data.values() if isinstance(v, list)]
+        if len(lists) == 1:  # e.g. {"shot_list": [...]} instead of {"shots": [...]}
+            data[missing[0]] = lists[0]
+            missing = []
+    if missing:
+        raise ValueError(f"reply is missing keys {missing}")
+    return data
+
+
+def as_bool(v) -> bool:
+    return v is True or (isinstance(v, str) and v.strip().lower() in ("true", "yes", "1"))
+
+
 def _b64(path: Path) -> tuple[str, str]:
     data = Path(path).read_bytes()
     mime = "image/png" if str(path).endswith(".png") else "image/jpeg"
@@ -50,23 +77,26 @@ class LLM:
 
     # -- public -------------------------------------------------------------
     def ask_json(self, system: str, prompt: str, images: list[Path] | None = None,
-                 temperature: float | None = None, mock=None):
+                 temperature: float | None = None, mock=None, required: list[str] | None = None,
+                 attempts: int = 6):
+        """Returns parsed JSON. `required` lists top-level keys the caller needs: a bare list
+        is wrapped under the first key, and a reply missing a key is retried."""
         if MOCK:
             if mock is None:
                 raise LLMError("mock mode: agent supplied no mock response")
             return mock() if callable(mock) else mock
-        system = system + "\n\nRespond with ONLY valid JSON. No markdown, no commentary."
+        system = system + "\n\nRespond with ONLY a valid JSON object in exactly the requested shape. No markdown."
         last = None
-        for attempt in range(4):
+        for attempt in range(attempts):
             try:
                 text = self._call(system, prompt, images or [], temperature)
-                return _extract_json(text)
-            except (json.JSONDecodeError, requests.RequestException, LLMError) as exc:
+                return _shape(_extract_json(text), required)
+            except (json.JSONDecodeError, requests.RequestException, LLMError, ValueError) as exc:
                 last = exc
-                log("llm", f"attempt {attempt + 1} failed: {str(exc)[:200]}")
-                # free tiers rate-limit per minute: back off hard on 429
-                time.sleep((30 if "429" in str(exc) else 5) * (attempt + 1))
-        raise LLMError(f"LLM failed after 4 attempts: {last}")
+                log("llm", f"attempt {attempt + 1}/{attempts} failed: {str(exc)[:160]}")
+                busy = any(c in str(exc) for c in ("429", "503", "500", "overloaded", "RESOURCE_EXHAUSTED"))
+                time.sleep(min((20 if busy else 4) * (attempt + 1), 90))
+        raise LLMError(f"LLM failed after {attempts} attempts: {last}")
 
     # -- providers ------------------------------------------------------------
     def _call(self, system, prompt, images, temperature):
@@ -102,15 +132,21 @@ class LLM:
             if r.status_code == 404:
                 errors.append(f"{model}: 404 (retired or unknown)")
                 continue
+            if r.status_code in (429, 500, 503):  # overloaded / per-model quota: try the next model
+                errors.append(f"{model}: {r.status_code} busy")
+                continue
             if r.status_code >= 400:
                 raise LLMError(f"gemini {model} {r.status_code}: {r.text[:400]}")
-            if gcfg["model"] != model:
-                log("llm", f"gemini model {gcfg['model']!r} unavailable, using {model!r}")
+            if errors and all("404" in e for e in errors):  # retired: switch for the rest of the run
+                log("llm", f"gemini model {gcfg['model']!r} retired, using {model!r}")
                 gcfg["model"] = model
+            elif errors:
+                log("llm", f"busy ({'; '.join(errors)}), answered by {model!r}")
             cand = r.json()["candidates"][0]
             return "".join(p.get("text", "") for p in cand["content"]["parts"])
-        raise LLMError("no Gemini model in config answered: " + "; ".join(errors) +
-                       ". Set llm.gemini.model in config.yaml to a current id from aistudio.google.com")
+        raise LLMError("no Gemini model answered: " + "; ".join(errors) +
+                       (". Set llm.gemini.model in config.yaml to a current id from aistudio.google.com"
+                        if all("404" in e for e in errors) else ""))
 
     def _anthropic(self, system, prompt, images, t):
         key = os.environ.get("ANTHROPIC_API_KEY") or _missing("ANTHROPIC_API_KEY")

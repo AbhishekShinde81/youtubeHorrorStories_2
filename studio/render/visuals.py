@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from ..agents.designer import costume_for
 from ..core import FONTS, log
-from ..llm import LLM
+from ..llm import LLM, as_bool
 from . import images, styles
 
 
@@ -119,7 +119,7 @@ def _vision_qa(llm: LLM, img: Path, shot: dict, bible: dict) -> dict:
               f"Intended shot: {shot['visual']}\n"
               'Return JSON: {"ok":true|false,"issues":["..."],"prompt_fix":"short phrase to add to the prompt"}')
     return llm.ask_json(QA_SYSTEM, prompt, images=[*refs, img], mock={"ok": True, "issues": [], "prompt_fix": ""},
-                        temperature=0.1)
+                        temperature=0.1, required=["ok"], attempts=2)
 
 
 def keyframe(llm: LLM, shot: dict, bible: dict, style_name: str, cfg: dict, out: Path, size, budget) -> dict:
@@ -137,7 +137,7 @@ def keyframe(llm: LLM, shot: dict, bible: dict, style_name: str, cfg: dict, out:
         except Exception as exc:  # noqa: BLE001 - QA is best-effort; never block the render
             log("keyframes", f"vision QA skipped for shot {shot.get('n')}: {exc}")
             break
-        if qa.get("ok"):
+        if as_bool(qa.get("ok")) or qa.get("ok") is True:
             break
         extra = qa.get("prompt_fix", "")
         log("keyframes", f"shot {shot.get('n')} failed QA ({'; '.join(qa.get('issues', []))[:160]}), regenerating")

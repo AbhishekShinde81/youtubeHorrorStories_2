@@ -78,7 +78,7 @@ Return JSON: {{"errors":[{{"shot":n,"problem":"...","field":"visual","new_value"
 "verdict":"pass|fixed"}}"""
 
     report = llm.ask_json(SYSTEM, prompt, mock={"errors": [], "costume_phase_additions": [], "verdict": "pass"},
-                          temperature=0.2)
+                          temperature=0.2, required=["errors"])
     by_n = {s["n"]: s for s in shots}
     allowed = {"visual", "lighting", "characters", "location_id", "camera_move"}
     for e in report.get("errors", []):

@@ -59,10 +59,25 @@ Return JSON: {{"shots":[{{"act":1,"location_id":"...","characters":["id"],"narra
                             "sfx": "car passing", "ambience": "night wind", "music_mood": "rising_tension"})
         return {"shots": out}
 
-    res = llm.ask_json(SYSTEM, prompt, mock=mock, temperature=0.5)
-    out = res["shots"]
+    res = llm.ask_json(SYSTEM, prompt, mock=mock, temperature=0.5, required=["shots"])
+    out = [s for s in res["shots"] if isinstance(s, dict) and str(s.get("narration", "")).strip()]
+    if not out:
+        raise ValueError("director returned no usable shots")
+    loc0 = bible["locations"][0]["id"]
     for i, s in enumerate(out, 1):
         s["n"] = i
+        try:
+            s["act"] = int(s.get("act") or 1)
+        except (TypeError, ValueError):
+            s["act"] = 1
+        s["characters"] = [str(c) for c in (s.get("characters") or []) if c] if isinstance(s.get("characters"), list) else []
+        s.setdefault("location_id", loc0)
+        s.setdefault("visual", s["narration"])
+        for k, v in (("framing", "medium"), ("lens", "35mm"), ("lighting", ""), ("sfx", ""), ("ambience", ""),
+                     ("music_mood", "rising_tension")):
+            if not isinstance(s.get(k), str):
+                s[k] = v
+        s["key"] = s.get("key") is True or str(s.get("key")).lower() == "true"
         if s.get("camera_move") not in CAMERA_MOVES:
             s["camera_move"] = "slow_push_in"
     return out
@@ -92,7 +107,11 @@ Return JSON: {{"line":"...","overlay_text":"...","source_shot":<n>,"visual":"...
                 "source_shot": key[0]["n"], "visual": key[0]["visual"], "camera_move": "snap_zoom",
                 "sfx": "horror stinger", "bridge": "It started on my third night shift."}
 
-    h = llm.ask_json(HOOK_SYSTEM, prompt, mock=mock, temperature=0.8)
+    h = llm.ask_json(HOOK_SYSTEM, prompt, mock=mock, temperature=0.8, required=["line"])
+    h.setdefault("overlay_text", "")
+    h.setdefault("bridge", "It started like any other night.")
+    h.setdefault("visual", key[0]["visual"])
+    h.setdefault("camera_move", "snap_zoom")
     src = next((s for s in shot_list if s["n"] == h.get("source_shot")), key[0])
     h.update(location_id=src["location_id"], characters=src["characters"], act=src["act"],
              framing="close-up", lens="35mm", lighting=src["lighting"], key=True)

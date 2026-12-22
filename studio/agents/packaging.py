@@ -38,7 +38,19 @@ Return JSON:
                 "description_teaser": "A night shift that never ends.", "chapter_titles": [a["name"] for a in story["acts"]],
                 "tags": ["horror"], "hashtags": ["#horrorstories"], "pinned_comment": "Would you have opened the gate?"}
 
-    return llm.ask_json(SYSTEM, prompt, mock=mock, temperature=0.8)
+    pack = llm.ask_json(SYSTEM, prompt, mock=mock, temperature=0.8, required=["title", "thumbnail"])
+    t = pack["thumbnail"] if isinstance(pack.get("thumbnail"), dict) else {}
+    t.setdefault("text", " ".join(pack["title"].split()[:3]))
+    t.setdefault("focal", pitch["logline"])
+    t.setdefault("character_ids", [])
+    t.setdefault("location_id", bible["locations"][0]["id"])
+    pack["thumbnail"] = t
+    pack.setdefault("description_intro", pitch["logline"])
+    pack.setdefault("description_teaser", "")
+    for k in ("tags", "hashtags", "chapter_titles"):
+        if not isinstance(pack.get(k), list):
+            pack[k] = []
+    return pack
 
 
 def description(config: dict, pack: dict, chapters: list[tuple[float, str]]) -> str:

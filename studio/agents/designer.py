@@ -66,7 +66,22 @@ Return JSON:
                            "key_props": ["barrier arm", "cash drawer"],
                            "visual_prompt": "lonely highway toll booth at night, sodium vapor orange light, light fog, wet asphalt, barrier arm"}]}
 
-    bible = llm.ask_json(SYSTEM, prompt, mock=mock, temperature=0.6)
+    bible = llm.ask_json(SYSTEM, prompt, mock=mock, temperature=0.6, required=["characters", "locations"])
+    bible["characters"] = [c for c in bible["characters"] if isinstance(c, dict)]
+    bible["locations"] = [l for l in bible["locations"] if isinstance(l, dict)] or [
+        {"id": "main", "name": pitch["setting"], "visual_prompt": pitch["setting"]}]
+    for i, c in enumerate(bible["characters"]):
+        c.setdefault("id", f"char_{i + 1}")
+        c["id"] = str(c["id"]).strip().lower().replace(" ", "_")
+        c.setdefault("name", c["id"].replace("_", " ").title())
+        c.setdefault("visual_prompt", ", ".join(str(c.get(k, "")) for k in ("age", "gender", "ethnicity_skin_tone", "build_height", "face", "hair") if c.get(k)))
+        if not isinstance(c.get("costume_phases"), list):
+            c["costume_phases"] = []
+    for i, l in enumerate(bible["locations"]):
+        l.setdefault("id", f"loc_{i + 1}")
+        l["id"] = str(l["id"]).strip().lower().replace(" ", "_")
+        l.setdefault("name", l["id"].replace("_", " ").title())
+        l.setdefault("visual_prompt", l.get("description", l["name"]))
     for c in bible["characters"]:
         c["seed"] = _seed(c["id"])
     for loc in bible["locations"]:
