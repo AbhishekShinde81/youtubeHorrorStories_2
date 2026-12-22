@@ -150,6 +150,19 @@ def _fal(prompt: str, cfg: dict, seed: int, size, refs: list[Path]) -> bytes:
     return requests.get(res["images"][0]["url"], timeout=120).content
 
 
+SOFTEN = {"blood": "dark stains", "bloody": "stained", "corpse": "still figure", "dead body": "still figure",
+          "gore": "shadow", "naked": "bare-shouldered", "nude": "shrouded", "severed": "detached", "wound": "scar",
+          "skull": "pale face", "bones": "branches", "kill": "loom over", "murder": "menace", "flesh": "skin"}
+
+
+def soften(prompt: str) -> str:
+    """Tone down words that trip image-model safety filters on ordinary horror prompts."""
+    out = prompt
+    for k, v in SOFTEN.items():
+        out = re.sub(rf"\b{k}\b", v, out, flags=re.I)
+    return out + ", tasteful, implied horror, no gore"
+
+
 def _with_retries(provider, prompt, cfg, seed, size, refs) -> bytes:
     for attempt in range(3):
         try:
@@ -166,6 +179,8 @@ def _with_retries(provider, prompt, cfg, seed, size, refs) -> bytes:
             log("images", f"{provider} attempt {attempt + 1} failed: {str(exc)[:200]}")
             if attempt == 2 or any(m in str(exc) for m in ("daily free allocation", " 4029", "looks wrong")):
                 raise
+            if "NSFW" in str(exc) or "safety" in str(exc).lower():
+                prompt = soften(prompt)
             time.sleep(10 * (attempt + 1))
     raise RuntimeError("unreachable")
 

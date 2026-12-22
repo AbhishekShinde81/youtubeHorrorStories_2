@@ -87,7 +87,9 @@ def finalize(clips: list[Path], audio: Path, ass: Path | None, out: Path, config
     args = ["-i", str(silent), "-i", str(audio)]
     if vf:
         args += ["-vf", ",".join(vf)]
-    args += ["-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+    # film grain makes CRF alone balloon to ~1 GB for 4 minutes; cap near YouTube's 1080p recommendation
+    args += ["-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+             "-maxrate", "12M", "-bufsize", "24M",
              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(out)]
     ffmpeg(args, "assemble-final")
     return out
