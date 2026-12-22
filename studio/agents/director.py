@@ -20,7 +20,7 @@ CAMERA_MOVES = ["slow_push_in", "slow_pull_out", "pan_left", "pan_right", "tilt_
 
 def shots(llm: LLM, config: dict, pitch: dict, story: dict, bible: dict) -> list[dict]:
     style = styles.get(pitch["style"])
-    secs = "3-6" if config["channel"]["format"] == "short" else "4-9"
+    secs = "2-5" if config["channel"]["format"] == "short" else "3-6"  # fast cutting keeps retention up
     chars = ", ".join(f"{c['id']} ({c['name']})" for c in bible["characters"])
     locs = ", ".join(f"{l['id']} ({l['name']})" for l in bible["locations"])
     acts_txt = "\n".join(f"[ACT {a['act']}: {a['name']}]\n" + "\n".join(a["paragraphs"]) for a in story["acts"])
@@ -31,7 +31,7 @@ Locations (use ids): {locs}
 STORY BY ACT:
 {acts_txt}
 
-Break the ENTIRE story into shots of {secs} seconds of narration each (about 10-22 words).
+Break the ENTIRE story into shots of {secs} seconds of narration each (about 8-15 words; cut on every new image or beat).
 Rules:
 - "narration" must be copied VERBATIM from the story, in order, covering every word exactly once.
 - "characters" lists ids visible in frame ([] for empty/environment shots). Keep the entity

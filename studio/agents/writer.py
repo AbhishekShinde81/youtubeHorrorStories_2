@@ -8,7 +8,18 @@ short sentences, concrete sensory detail, present-feeling tension, no purple pro
 dialogue tags that are hard to follow when narrated. Every paragraph must raise the stakes or
 add a new unsettling detail. Build dread rather than gore: imply, don't describe viscera.
 Never reference real people, brands, or real tragedies. No sexual content. No self-harm
-instructions. The ending must land in the final two sentences."""
+instructions. The ending must land in the final two sentences.
+
+What makes a horror narration go viral (follow all of it):
+- Specific, not generic: a named place, an exact time ("at 12:07"), a job or ritual the narrator
+  knows by heart. Specific details feel true; generic ones feel AI-written.
+- A RULE or a promise in the first 30 seconds that the audience knows will be broken.
+- Three escalating set-pieces, each scarier and closer than the last. Each ends on a beat that
+  makes the listener lean in (a sound, a wrong detail, a line of dialogue).
+- Plant a small detail early that the twist pays off, so the ending recontextualises the story.
+- Vary rhythm: long sentence to build, then a two-word sentence to hit. Use "..." pauses sparingly.
+- At least two short spoken lines of dialogue from the threat; they are the most quotable moments.
+- No explaining the monster. The final line is a gut-punch the viewer will repeat in comments."""
 
 
 def target_words(config: dict) -> int:
@@ -18,7 +29,42 @@ def target_words(config: dict) -> int:
     return int(config["channel"]["target_minutes"] * wpm)
 
 
-def _prompt(pitch: dict, words: int) -> str:
+OUTLINE_PROMPT = """Before any prose, plan the story as a beat sheet.
+Logline: {logline}
+Twist: {twist}
+Setting: {setting}
+Core fear: {core_fear}
+Central rule or mystery: {rule}
+
+Return JSON:
+{{"rule":"the rule or promise stated early",
+  "planted_detail":"the small early detail the twist pays off",
+  "set_pieces":["3 escalating scare scenes, one sentence each, each closer to the narrator"],
+  "threat_lines":["2-3 short lines the threat says aloud"],
+  "twist":"how the planted detail flips the meaning",
+  "final_line":"the last sentence of the story"}}"""
+
+
+def outline(llm: LLM, pitch: dict) -> dict:
+    def mock():
+        return {"rule": "", "planted_detail": "", "set_pieces": [], "threat_lines": [], "twist": pitch.get("twist", ""),
+                "final_line": ""}
+    try:
+        return llm.ask_json(SYSTEM, OUTLINE_PROMPT.format(
+            logline=pitch["logline"], twist=pitch["twist"], setting=pitch["setting"],
+            core_fear=pitch["core_fear"], rule=pitch["rule_or_mystery"]),
+            mock=mock, required=["set_pieces"], strong=True, attempts=3)
+    except Exception as exc:  # the outline only helps; never let it stop the run
+        from ..core import log
+        log("writer", f"outline skipped: {str(exc)[:120]}")
+        return {}
+
+
+def _prompt(pitch: dict, words: int, plan: dict | None = None) -> str:
+    beats = ""
+    if plan:
+        import json
+        beats = "\nFollow this beat sheet (you may improve it):\n" + json.dumps(plan, ensure_ascii=False) + "\n"
     return f"""Write the story.
 Logline: {pitch['logline']}
 Twist: {pitch['twist']}
@@ -27,9 +73,10 @@ POV: {pitch['pov']}
 Core fear: {pitch['core_fear']}
 Central rule or mystery: {pitch['rule_or_mystery']}
 Length: {words} words (+/- 10%).
-
+{beats}
 Structure in 4 acts: (1) normal world with one wrong detail, (2) escalation, (3) confrontation,
-(4) twist and final image. Mark each act.
+(4) twist and final image. Mark each act. Act 1 starts mid-moment (no "My name is", no weather
+report): the first sentence must already be strange.
 Return JSON:
 {{"working_title":"...",
   "acts":[{{"act":1,"name":"...","paragraphs":["..."]}}],
@@ -44,8 +91,13 @@ def _mock(pitch):
 
 
 def write(llm: LLM, config: dict, pitch: dict) -> dict:
-    story = llm.ask_json(SYSTEM, _prompt(pitch, target_words(config)), mock=lambda: _mock(pitch), required=["acts"])
-    return _finalise(story)
+    plan = outline(llm, pitch)
+    story = llm.ask_json(SYSTEM, _prompt(pitch, target_words(config), plan), mock=lambda: _mock(pitch),
+                         required=["acts"], strong=True)
+    story = _finalise(story)
+    if plan:
+        story["outline"] = plan
+    return story
 
 
 def revise(llm: LLM, config: dict, pitch: dict, story: dict, notes: list[str]) -> dict:
@@ -58,7 +110,10 @@ CURRENT STORY (JSON):
 {_dump(story)}
 
 Return the same JSON shape: {{"working_title":"...","acts":[{{"act":1,"name":"...","paragraphs":["..."]}}],"ending_line":"..."}}"""
-    return _finalise(llm.ask_json(SYSTEM, prompt, mock=lambda: story, required=["acts"]))
+    new = _finalise(llm.ask_json(SYSTEM, prompt, mock=lambda: story, required=["acts"], strong=True))
+    if story.get("outline"):
+        new["outline"] = story["outline"]
+    return new
 
 
 def _dump(story):

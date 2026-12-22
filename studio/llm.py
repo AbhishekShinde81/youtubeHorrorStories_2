@@ -77,9 +77,10 @@ class LLM:
     # -- public -------------------------------------------------------------
     def ask_json(self, system: str, prompt: str, images: list[Path] | None = None,
                  temperature: float | None = None, mock=None, required: list[str] | None = None,
-                 attempts: int = 6):
+                 attempts: int = 6, strong: bool = False):
         """Returns parsed JSON. `required` lists top-level keys the caller needs: a bare list
-        is wrapped under the first key, and a reply missing a key is retried."""
+        is wrapped under the first key, and a reply missing a key is retried. `strong` asks for
+        the provider's stronger model (writer, reviewer) where one is configured."""
         if MOCK:
             if mock is None:
                 raise LLMError("mock mode: agent supplied no mock response")
@@ -88,7 +89,7 @@ class LLM:
         last = None
         for attempt in range(attempts):
             try:
-                text = self._call(system, prompt, images or [], temperature)
+                text = self._call(system, prompt, images or [], temperature, strong)
                 return _shape(_extract_json(text), required)
             except (json.JSONDecodeError, requests.RequestException, LLMError, ValueError) as exc:
                 last = exc
@@ -98,22 +99,24 @@ class LLM:
         raise LLMError(f"LLM failed after {attempts} attempts: {last}")
 
     # -- providers ------------------------------------------------------------
-    def _call(self, system, prompt, images, temperature):
+    def _call(self, system, prompt, images, temperature, strong=False):
         t = self.temperature if temperature is None else temperature
         if self.provider == "gemini":
-            return self._gemini(system, prompt, images, t)
+            return self._gemini(system, prompt, images, t, strong)
         if self.provider == "anthropic":
             return self._anthropic(system, prompt, images, t)
         if self.provider == "openai_compat":
             return self._openai(system, prompt, images, t)
         raise LLMError(f"unknown llm.provider {self.provider!r}")
 
-    def _gemini(self, system, prompt, images, t):
+    def _gemini(self, system, prompt, images, t, strong=False):
         """Tries the configured model, then each fallback. Google retires model ids often
         (a retired id returns 404), so the first id that answers is remembered for the run."""
         key = env("GEMINI_API_KEY") or _missing("GEMINI_API_KEY")
         gcfg = self.cfg["gemini"]
         models = [gcfg["model"], *gcfg.get("fallback_models", [])]
+        if strong and gcfg.get("strong_model"):
+            models.insert(0, gcfg["strong_model"])
         parts = [{"text": prompt}]
         for img in images:
             mime, data = _b64(img)
@@ -130,6 +133,10 @@ class LLM:
                 headers={"x-goog-api-key": key}, json=body, timeout=300)
             if r.status_code == 404:
                 errors.append(f"{model}: 404 (retired or unknown)")
+                if model == gcfg.get("strong_model"):
+                    log("llm", f"strong model {model!r} unavailable, using the normal model list")
+                    gcfg["strong_model"] = ""
+                    errors.pop()
                 continue
             if r.status_code in (429, 500, 503):  # overloaded / per-model quota: try the next model
                 errors.append(f"{model}: {r.status_code} busy")

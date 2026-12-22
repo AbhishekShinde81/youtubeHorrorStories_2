@@ -81,7 +81,12 @@ def preproduction(llm: LLM, config: dict, history: dict, run_dir: Path, ep: dict
             ep.update(shots=shots, hook=hook, continuity={"deterministic": issues, "supervisor": report})
             review = reviewer.review(llm, pitch, story, hook, shots, history)
             log("review", f"round {rnd + 1}: overall {review.get('overall')} verdict {review.get('verdict')}")
-            ok = (review.get("overall", 0) >= config["review"]["min_score"] and not review.get("blocking_policy_issue"))
+            floor = config["review"].get("min_criterion", 0)
+            weak = [k for k, v in (review.get("scores") or {}).items() if v < floor]
+            ok = (review.get("overall", 0) >= config["review"]["min_score"] and not weak
+                  and not review.get("blocking_policy_issue"))
+            if weak:
+                log("review", f"below {floor}: {', '.join(weak)}")
             if ok or rnd == config["review"]["max_revisions"]:
                 break
             story = writer.revise(llm, config, pitch, story, review.get("notes", []))
