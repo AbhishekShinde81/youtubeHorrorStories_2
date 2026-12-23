@@ -83,16 +83,19 @@ def _freesound() -> str:
     return "Freesound OK" if r.ok else f"Freesound WARNING: status {r.status_code}, continuing without it if needed"
 
 
-def _youtube() -> str:
+def _youtube(config: dict) -> str:
     if not (ROOT / "token.json").exists():
         return "YouTube: no token.json, upload will be skipped"
-    from .publish.youtube import _creds
+    from .publish.youtube import _creds, check_channel
     try:
-        _creds()
+        creds = _creds()
     except Exception as exc:  # noqa: BLE001
         raise PreflightError(f"YOUTUBE_TOKEN_JSON can't be used ({str(exc)[:150]}). Run "
                              "`python -m studio.publish.youtube --authorize` again and update the secret.")
-    return "YouTube token OK"
+    try:
+        return f"YouTube token OK, uploads to {check_channel(config, creds)}"
+    except RuntimeError as exc:
+        raise PreflightError(f"Wrong YouTube channel: {exc}") from exc
 
 
 def run(config: dict, upload: bool) -> None:
@@ -102,7 +105,7 @@ def run(config: dict, upload: bool) -> None:
               lambda: _cloudflare(config) if config["image"]["provider"] == "cloudflare" else "images: not Cloudflare",
               _freesound]
     if upload:
-        checks.append(_youtube)
+        checks.append(lambda: _youtube(config))
     errors = []
     for check in checks:
         try:
