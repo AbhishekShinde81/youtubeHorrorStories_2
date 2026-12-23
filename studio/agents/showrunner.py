@@ -15,7 +15,7 @@ books, and you never use real, identifiable people or real tragedies."""
 
 
 def pick_style(config: dict, history: dict, rnd: random.Random) -> str:
-    weights = {k: v for k, v in config["styles"].items() if k in styles.STYLES}
+    weights = {k: v for k, v in config["styles"].items() if k in styles.STYLES and v > 0}
     last = (history.get("styles") or [None])[-1]
     if len(weights) > 1:
         weights.pop(last, None)
@@ -45,6 +45,11 @@ Premises the channel ALREADY did (do not repeat or closely resemble):
 
 Available narrator voices:
 {chr(10).join(f"- {n['id']}: {n['vibe']}" for n in narrators)}
+
+What wins on this channel: first-person confessions rooted in a specific culture's folklore or
+a job ritual, one simple rule the viewer learns early, and something trusted (a parent's voice,
+a grandmother, a regular passenger) turning into the threat. Abstract or gimmicky premises
+(cursed gadgets, glitching screens) score low.
 
 Pitch 5 original premises, score each 1-10 for viral potential (hook strength, relatability,
 re-watch twist, title/thumbnail appeal), then choose the best.

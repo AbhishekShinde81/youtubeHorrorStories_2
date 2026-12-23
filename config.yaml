@@ -29,13 +29,15 @@ llm:
 # Story-by-story visual theme. The showrunner picks one per story (weighted),
 # never the same one twice in a row. Add or remove freely; keys must exist in studio/render/styles.py.
 styles:
-  realistic_cinematic: 4
+# Cartoon, anime and graphic-novel styles are off: free image models can't keep one face across
+# 40 frames in those styles (run #12). Set a weight above 0 to bring one back.
+  realistic_cinematic: 6
   vintage_film: 2
-  found_footage_vhs: 2
-  cartoon_3d: 1
-  cartoon_2d: 1
-  dark_anime: 1
-  graphic_novel: 1
+  found_footage_vhs: 1
+  cartoon_3d: 0
+  cartoon_2d: 0
+  dark_anime: 0
+  graphic_novel: 0
 
 subgenres:
   - "folk horror in a remote village"
@@ -50,6 +52,10 @@ subgenres:
   - "Indian village folklore (churel, brahmarakshas, pishach)"
   - "abandoned hospital or asylum"
   - "rules-based horror (follow the rules or die)"
+  - "Bengali folklore (nishi, petni, mechho bhoot, brahmadaitya)"
+  - "South Indian folklore (yakshi, mohini, odiyan)"
+  - "a dead relative's voice or habit comes back wrong"
+  - "night-shift job with a strict written rulebook"
 
 writer:
   history_window: 40                  # premises/twists shown to the writer to avoid repeats
@@ -65,7 +71,7 @@ image:
   reference_provider: ""              # "" = free. Set "fal" to render character shots with sheet references (paid)
   cloudflare:
     model: "@cf/black-forest-labs/flux-1-schnell"   # free tier ~100 images/day; 1024x1024, cropped to frame
-    steps: 6
+    steps: 4                          # fewer steps = more pictures inside the free daily allowance
     # keeps the same face: takes the character portraits as references (Apache 2.0). Used by studio.sample.
     reference_model: "@cf/black-forest-labs/flux-2-klein-4b"
   fal:
@@ -82,7 +88,9 @@ motion:
   mode: "key_shots"                   # "key_shots" = AI motion only on shots the director marks key | "all"
   max_ai_shots: 10                    # hard cap per video to bound cost
   max_cost_usd: 0.0                   # whole-video paid budget (images + motion); past it the pipeline falls back to free
-  hf_space:                           # free AI motion on Hugging Face Spaces, used by studio.sample
+  hf_space:                           # free AI motion (Wan 2.2) on Hugging Face Spaces, for key shots
+    enabled: true                     # needs the HF_TOKEN secret for a usable daily allowance
+    max_shots: 6                      # ~5 free GPU minutes a day covers about this many
     spaces: ["zerogpu-aoti/wan2-2-fp8da-aoti-faster", "r3gm/wan2-2-fp8da-aoti-preview"]
     max_clip_seconds: 5               # longer clips use up the free daily GPU minutes faster
     timeout_sec: 600
@@ -92,7 +100,7 @@ motion:
     clip_seconds: 5
 
 voice:
-  provider: "edge-tts"                # free
+  provider: "kokoro"                  # "kokoro" (free, natural, runs on the CPU) | "edge-tts" (free, flatter); kokoro falls back to edge-tts
   rate: "-6%"
   pitch: "-2Hz"
   # Narrator voices the showrunner can cast per story (edge-tts ids)
@@ -105,7 +113,13 @@ voice:
     - {id: "en-IN-PrabhatNeural",   vibe: "Indian English male, folklore storyteller"}
     - {id: "en-IN-NeerjaNeural",    vibe: "Indian English female, folklore storyteller"}
   pause_between_shots_sec: 0.35
-  kokoro: {narrator: "bm_george", whisper: "af_nicole", speed: 0.88}   # used by studio.sample
+  kokoro:                             # voice ids: github.com/thewh1teagle/kokoro-onnx (voices-v1.0)
+    narrator: "bm_george"             # male narrator
+    narrator_female: "af_heart"
+    whisper: "af_nicole"              # used by studio.sample
+    speed: 0.88
+    female_voices: ["af_bella", "bf_emma", "af_nicole", "bf_isabella"]   # given to speaking characters in turn
+    male_voices: ["am_onyx", "am_michael", "bm_lewis", "am_adam"]
 
 audio:
   music_source: "freesound"           # CC0 only. "freesound" | "local" (assets/music)
@@ -113,6 +127,9 @@ audio:
   music_db: -20
   sfx_db: -10
   ambience_db: -24
+  synth_drone: true                   # low drone under the whole video + sub-bass hit on key shots (no download)
+  drone_db: -22
+  hit_db: -6
   loudness_lufs: -14                  # YouTube normalises to about -14 LUFS
 
 video:

@@ -72,6 +72,41 @@ def fal_clip(img: Path, out: Path, dur: float, prompt: str, size, fps: int, styl
     raw.unlink(missing_ok=True)
 
 
+_free = {"animator": None, "done": False}
+
+
+def motion_prompt(seg: dict) -> str:
+    """Image-to-video prompt: what moves in the frame, slow and subtle (free models overdo it)."""
+    what = str(seg.get("visual") or seg.get("narration") or "")[:400]
+    return (f"{what}. Subtle, slow, realistic motion: breathing, blinking, a slow head turn, hair and cloth "
+            "moving, mist drifting, light flickering. Slow cinematic push-in. Horror film, no text.")
+
+
+def free_ai_clip(seg: dict, out: Path, config: dict, style_name: str, ai_used: list) -> bool:
+    """Free AI motion through Hugging Face Spaces (Wan 2.2). False when it isn't available."""
+    hcfg = config["motion"].get("hf_space") or {}
+    if MOCK or _free["done"] or not hcfg.get("enabled", True) or len(ai_used) >= hcfg.get("max_shots", 6):
+        return False
+    from . import hf_motion
+    if _free["animator"] is None:
+        _free["animator"] = hf_motion.SpaceAnimator(hcfg)
+    raw = out.with_suffix(".ai.mp4")
+    try:
+        _free["animator"].animate(Path(seg["image"]), motion_prompt(seg), min(seg["duration"], 5.0), raw,
+                                  seed=abs(hash(str(seg.get("n")))) % 100000)
+    except hf_motion.Exhausted as exc:
+        log("motion", f"{exc}; remaining shots use camera moves")
+        _free["done"] = True
+        return False
+    except Exception as exc:  # noqa: BLE001
+        log("motion", f"free AI clip failed for segment {seg.get('n')}: {str(exc)[:200]}")
+        return False
+    fit_clip(raw, out, seg["duration"], seg["size"], config["video"]["fps"], style_name, seg.get("key", False),
+             config["video"]["film_grain"], smooth=True)
+    ai_used.append(seg.get("n"))
+    return True
+
+
 def render(seg: dict, out: Path, config: dict, style_name: str, budget, ai_used: list) -> None:
     mcfg = config["motion"]
     size, fps, grain = seg["size"], config["video"]["fps"], config["video"]["film_grain"]
@@ -87,5 +122,7 @@ def render(seg: dict, out: Path, config: dict, style_name: str, budget, ai_used:
             return
         except Exception as exc:  # noqa: BLE001 - always fall back to the free animator
             log("motion", f"AI clip failed for segment {seg.get('n')}, using kenburns: {exc}")
+    if seg.get("key") and isinstance(seg.get("n"), (int, str)) and free_ai_clip(seg, out, config, style_name, ai_used):
+        return
     kenburns(Path(seg["image"]), out, seg["duration"], seg.get("camera_move", "slow_push_in"), size, fps,
              style_name, seg.get("key", False), grain)

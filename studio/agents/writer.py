@@ -19,7 +19,24 @@ What makes a horror narration go viral (follow all of it):
 - Plant a small detail early that the twist pays off, so the ending recontextualises the story.
 - Vary rhythm: long sentence to build, then a two-word sentence to hit. Use "..." pauses sparingly.
 - At least two short spoken lines of dialogue from the threat; they are the most quotable moments.
-- No explaining the monster. The final line is a gut-punch the viewer will repeat in comments."""
+- No explaining the monster. The final line is a gut-punch the viewer will repeat in comments.
+
+The channel's best episodes set the bar. Match all of this:
+- First person, told like a confession by someone who survived and still isn't safe.
+- A culturally specific folk belief or job ritual with one simple rule ("if someone calls your
+  name twice at night, don't answer"). The audience learns the rule in the first lines.
+- Something TRUSTED turns wrong: a dead mother's voice, a grandmother, a regular passenger, a
+  lullaby only the family knew. Love is the bait.
+- Characters SPEAK: 4-8 short spoken lines in total from 2-3 people (the threat included). Each
+  line is its own short paragraph in double quotes. Different actors voice them, so who speaks
+  must be obvious from the sentence before.
+- The planted detail is tiny and human (what grandmother always called him), and the reveal is
+  one plain sentence: "Because Thakuma never called me Ronu. Only Maa did."
+- The ending pulls the threat into the present ("It has called twice. And tonight is the third night.").
+Example of the voice (never reuse its content):
+  I didn't answer. I bit my own hand until it bled... and I didn't answer. In the morning there
+  were wet footprints outside the window, leading towards the pond.
+  "She will come back for three nights," Thakuma said. "It only stops when someone answers.\""""
 
 
 def target_words(config: dict) -> int:
@@ -77,9 +94,11 @@ Length: {words} words (+/- 10%).
 Structure in 4 acts: (1) normal world with one wrong detail, (2) escalation, (3) confrontation,
 (4) twist and final image. Mark each act. Act 1 starts mid-moment (no "My name is", no weather
 report): the first sentence must already be strange.
+List every spoken line in "dialogue" as well, exactly as it appears in the paragraphs.
 Return JSON:
 {{"working_title":"...",
   "acts":[{{"act":1,"name":"...","paragraphs":["..."]}}],
+  "dialogue":[{{"speaker":"character name","line":"the words inside the quotes","threat":false}}],
   "ending_line":"the final sentence"}}"""
 
 
@@ -109,7 +128,8 @@ REVIEW NOTES:
 CURRENT STORY (JSON):
 {_dump(story)}
 
-Return the same JSON shape: {{"working_title":"...","acts":[{{"act":1,"name":"...","paragraphs":["..."]}}],"ending_line":"..."}}"""
+Return the same JSON shape: {{"working_title":"...","acts":[{{"act":1,"name":"...","paragraphs":["..."]}}],
+"dialogue":[{{"speaker":"character name","line":"the words inside the quotes","threat":false}}],"ending_line":"..."}}"""
     new = _finalise(llm.ask_json(SYSTEM, prompt, mock=lambda: story, required=["acts"], strong=True))
     if story.get("outline"):
         new["outline"] = story["outline"]
@@ -118,7 +138,7 @@ Return the same JSON shape: {{"working_title":"...","acts":[{{"act":1,"name":"..
 
 def _dump(story):
     import json
-    return json.dumps({k: story[k] for k in ("working_title", "acts", "ending_line")}, ensure_ascii=False)
+    return json.dumps({k: story.get(k) for k in ("working_title", "acts", "dialogue", "ending_line")}, ensure_ascii=False)
 
 
 def _finalise(story: dict) -> dict:
@@ -134,4 +154,10 @@ def _finalise(story: dict) -> dict:
     story.setdefault("working_title", "Untitled")
     story["full_text"] = "\n\n".join(p for a in story["acts"] for p in a["paragraphs"])
     story["word_count"] = len(story["full_text"].split())
+    lines = []
+    for d in story.get("dialogue") or []:
+        if isinstance(d, dict) and str(d.get("line", "")).strip() and str(d.get("speaker", "")).strip():
+            lines.append({"speaker": str(d["speaker"]).strip(), "line": str(d["line"]).strip().strip('"\u201c\u201d '),
+                          "threat": d.get("threat") is True or str(d.get("threat")).lower() == "true"})
+    story["dialogue"] = lines
     return story

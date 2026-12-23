@@ -128,7 +128,7 @@ def _pollinations(prompt: str, cfg: dict, seed: int, size) -> bytes:
     scale = (768 * 768 / (w * h)) ** 0.5
     url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt[:1500], safe="")
     for _ in range(6):
-        r = requests.get(url, params={"width": int(w * scale), "height": int(h * scale), "seed": seed},
+        r = requests.get(url, params={"width": int(w * scale), "height": int(h * scale), "seed": seed, "nologo": "true"},
                          timeout=180)
         _last_call["pollinations"] = time.time()
         if r.status_code not in (402, 429, 503):
