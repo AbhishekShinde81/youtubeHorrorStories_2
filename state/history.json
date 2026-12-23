@@ -1,1 +1,21 @@
-{}
+{
+  "premises": [
+    "A college student buys a 1990s CRT television at an estate sale that constantly broadcasts a crude 2D cartoon of a character in an identical room, acting out events 10 seconds ahead of real life."
+  ],
+  "styles": [
+    "cartoon_2d"
+  ],
+  "subgenres": [
+    "cursed object bought second-hand"
+  ],
+  "episodes": [
+    {
+      "date": "2026-12-23",
+      "title": "The 1990s TV That Shows Your Final 10 Seconds",
+      "style": "cartoon_2d",
+      "score": 7.78,
+      "url": "https://youtu.be/Dihy8dAL4aE"
+    }
+  ],
+  "last_published_date": "2026-12-23"
+}
