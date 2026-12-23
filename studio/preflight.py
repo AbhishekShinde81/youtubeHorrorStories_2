@@ -116,6 +116,15 @@ def run(config: dict, upload: bool) -> None:
         raise PreflightError("Fix these, then run again:\n- " + "\n- ".join(errors))
 
 
+def run_sample(config: dict) -> None:
+    """The sample scene needs pictures and sounds only."""
+    log("preflight", _cloudflare(config))
+    try:
+        log("preflight", _freesound())
+    except (PreflightError, requests.RequestException) as exc:
+        log("preflight", f"WARNING: no music or sound effects ({exc})")
+
+
 if __name__ == "__main__":
     try:
         run(load_config(), upload=True)

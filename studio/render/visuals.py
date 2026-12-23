@@ -128,10 +128,14 @@ def keyframe(llm: LLM, shot: dict, bible: dict, style_name: str, cfg: dict, out:
     chars = [c for c in bible["characters"] if c["id"] in shot.get("characters", [])]
     refs = [Path(c["portrait_image"]) for c in chars if c.get("portrait_image")]
     extra, seed, qa = "", _seed_for(shot, bible), None
+    ref_note = ""
+    if refs and cfg["provider"] == "cloudflare" and "flux-2" in cfg["cloudflare"]["model"]:
+        ref_note = "same person, face and clothes as in the reference images: " + ", ".join(
+            f"image {i} is {c['name']}" for i, c in enumerate(c for c in chars if c.get("portrait_image")))
     tries = 1 + (cfg.get("vision_qa_max_retries", 1) if cfg.get("vision_qa") and chars else 0)
     for attempt in range(tries):
         try:
-            images.generate(shot_prompt(shot, bible, style_name, extra), out, cfg, size, seed + attempt * 101,
+            images.generate(shot_prompt(shot, bible, style_name, ", ".join(x for x in (ref_note, extra) if x)), out, cfg, size, seed + attempt * 101,
                             refs=refs, budget=budget)
         except Exception as exc:  # noqa: BLE001
             if attempt > 0 and out.exists():  # keep the first attempt rather than fail

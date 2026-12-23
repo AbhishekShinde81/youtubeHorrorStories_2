@@ -66,6 +66,8 @@ image:
   cloudflare:
     model: "@cf/black-forest-labs/flux-1-schnell"   # free tier ~100 images/day; 1024x1024, cropped to frame
     steps: 6
+    # keeps the same face: takes the character portraits as references (Apache 2.0). Used by studio.sample.
+    reference_model: "@cf/black-forest-labs/flux-2-klein-4b"
   fal:
     t2i_model: "fal-ai/nano-banana"
     edit_model: "fal-ai/nano-banana/edit"   # takes character sheets as references -> same face and costume every shot
@@ -80,6 +82,10 @@ motion:
   mode: "key_shots"                   # "key_shots" = AI motion only on shots the director marks key | "all"
   max_ai_shots: 10                    # hard cap per video to bound cost
   max_cost_usd: 0.0                   # whole-video paid budget (images + motion); past it the pipeline falls back to free
+  hf_space:                           # free AI motion on Hugging Face Spaces, used by studio.sample
+    spaces: ["zerogpu-aoti/wan2-2-fp8da-aoti-faster", "r3gm/wan2-2-fp8da-aoti-preview"]
+    max_clip_seconds: 5               # longer clips use up the free daily GPU minutes faster
+    timeout_sec: 600
   fal:
     model: "fal-ai/kling-video/v2.5-turbo/standard/image-to-video"
     cost_per_second_usd: 0.05         # used for the budget guard only; check fal.ai/pricing
@@ -99,6 +105,7 @@ voice:
     - {id: "en-IN-PrabhatNeural",   vibe: "Indian English male, folklore storyteller"}
     - {id: "en-IN-NeerjaNeural",    vibe: "Indian English female, folklore storyteller"}
   pause_between_shots_sec: 0.35
+  kokoro: {narrator: "bm_george", whisper: "af_nicole", speed: 0.88}   # used by studio.sample
 
 audio:
   music_source: "freesound"           # CC0 only. "freesound" | "local" (assets/music)

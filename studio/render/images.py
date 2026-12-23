@@ -12,6 +12,7 @@ Without references, consistency comes from the production bible: every character
 from __future__ import annotations
 
 import base64
+import io
 import re
 import time
 import urllib.parse
@@ -70,7 +71,26 @@ def _placeholder(prompt: str, out: Path, size: tuple[int, int], seed: int) -> No
     im.save(out, quality=90)
 
 
-def _cloudflare(prompt: str, cfg: dict, seed: int, size) -> bytes:
+def _small_jpeg(path: Path) -> bytes:
+    """Cloudflare only accepts reference images under 512x512."""
+    im = Image.open(path).convert("RGB")
+    im.thumbnail((504, 504), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
+def _cloudflare_flux2(url: str, token: str, prompt: str, seed: int, size, refs) -> requests.Response:
+    """FLUX.2 takes multipart form data, with up to four reference images."""
+    scale = min(1.0, 1536 / max(size))
+    form = {"prompt": (None, prompt[:3000]), "seed": (None, str(seed)),
+            "width": (None, str(int(size[0] * scale) // 16 * 16)), "height": (None, str(int(size[1] * scale) // 16 * 16))}
+    for i, ref in enumerate((refs or [])[:4]):
+        form[f"input_image_{i}"] = (f"ref{i}.jpg", _small_jpeg(ref), "image/jpeg")
+    return requests.post(url, headers={"Authorization": f"Bearer {token}"}, files=form, timeout=180)
+
+
+def _cloudflare(prompt: str, cfg: dict, seed: int, size, refs=None) -> bytes:
     acct = env("CLOUDFLARE_ACCOUNT_ID")
     token = env("CLOUDFLARE_API_TOKEN")
     if not acct or not token:
@@ -81,6 +101,9 @@ def _cloudflare(prompt: str, cfg: dict, seed: int, size) -> bytes:
         body.update(seed=seed, width=min(size[0], 1920), height=min(size[1], 1920))
     url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{model}"
     for _ in range(4):
+        if "flux-2" in model:
+            r = _cloudflare_flux2(url, token, prompt, seed, size, refs)
+            break
         r = requests.post(url, headers={"Authorization": f"Bearer {token}"}, json=body, timeout=180)
         bad = re.search(r"unevaluated properties '/(\w+)'", r.text) if r.status_code == 400 else None
         if not bad or bad.group(1) not in body or bad.group(1) == "prompt":
@@ -167,7 +190,7 @@ def _with_retries(provider, prompt, cfg, seed, size, refs) -> bytes:
     for attempt in range(3):
         try:
             if provider == "cloudflare":
-                return _cloudflare(prompt, cfg, seed, size)
+                return _cloudflare(prompt, cfg, seed, size, refs)
             if provider == "pollinations":
                 return _pollinations(prompt, cfg, seed, size)
             if provider == "fal":
