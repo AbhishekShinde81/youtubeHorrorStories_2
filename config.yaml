@@ -4,7 +4,7 @@ channel:
   name: "Midnight Archive"            # used in descriptions and the end card
   language: "en"
   format: "long"                      # "long" = 16:9 1920x1080 | "short" = 9:16 1080x1920
-  target_minutes: 4                   # long format target length (narration drives the real length)
+  target_minutes: 3.5                 # long format target length (narration drives the real length)
   short_max_seconds: 58               # used when format = "short"
 
 schedule:
@@ -59,12 +59,13 @@ subgenres:
 
 writer:
   history_window: 40                  # premises/twists shown to the writer to avoid repeats
-  narration_wpm: 145                  # used to size the script to target length
+  narration_wpm: 130                  # used to size the script (Kokoro + pauses run ~130 wpm)
 
 review:
   min_score: 8.0                      # 0-10; below this the story is revised
   min_criterion: 7.0                  # any single criterion below this also sends it back
   max_revisions: 2
+  repitch_below: 7.5                  # still below this after revisions -> throw the idea away and pitch a new one (once)
 
 image:
   provider: "cloudflare"              # "cloudflare" (free tier) | "fal" (paid, best character consistency) | "pollinations" (no signup, low res)
@@ -137,7 +138,7 @@ video:
   crossfade_sec: 0.25
   film_grain: true
   captions: true
-  caption_words: 3
+  caption_words: 5                    # words per caption line (the liked episodes show short phrases)
   end_card_sec: 4
 
 youtube:

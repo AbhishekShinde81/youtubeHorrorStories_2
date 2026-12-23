@@ -1,7 +1,17 @@
 """Story writer: turns the chosen pitch into a narration-ready story, and revises it from review notes."""
 from __future__ import annotations
 
+from ..core import ASSETS
 from ..llm import LLM
+
+
+def examples() -> str:
+    """Full scripts of the channel's best episodes (assets/examples/*.txt), shown to the writer."""
+    texts = [p.read_text(encoding="utf-8").strip() for p in sorted((ASSETS / "examples").glob("*.txt"))]
+    if not texts:
+        return ""
+    return ("\n\nTHE CHANNEL'S BEST EPISODES. Match their voice, rhythm, plainness and spoken lines exactly. "
+            "Never reuse their plots, names or images:\n\n" + "\n\n---\n\n".join(texts) + "\n")
 
 SYSTEM = """You are a horror fiction writer for narrated YouTube videos. You write for the EAR:
 short sentences, concrete sensory detail, present-feeling tension, no purple prose, no
@@ -92,7 +102,8 @@ Central rule or mystery: {pitch['rule_or_mystery']}
 Length: {words} words (+/- 10%).
 {beats}
 Structure in 4 acts: (1) normal world with one wrong detail, (2) escalation, (3) confrontation,
-(4) twist and final image. Mark each act. Act 1 starts mid-moment (no "My name is", no weather
+(4) twist and final image. Mark each act. Plain words a 12-year-old understands; no technical
+jargon, no lists of sensory adjectives. Every scene must make logical sense when heard once. Act 1 starts mid-moment (no "My name is", no weather
 report): the first sentence must already be strange.
 List every spoken line in "dialogue" as well, exactly as it appears in the paragraphs.
 Return JSON:
@@ -111,7 +122,7 @@ def _mock(pitch):
 
 def write(llm: LLM, config: dict, pitch: dict) -> dict:
     plan = outline(llm, pitch)
-    story = llm.ask_json(SYSTEM, _prompt(pitch, target_words(config), plan), mock=lambda: _mock(pitch),
+    story = llm.ask_json(SYSTEM + examples(), _prompt(pitch, target_words(config), plan), mock=lambda: _mock(pitch),
                          required=["acts"], strong=True)
     story = _finalise(story)
     if plan:
@@ -130,7 +141,7 @@ CURRENT STORY (JSON):
 
 Return the same JSON shape: {{"working_title":"...","acts":[{{"act":1,"name":"...","paragraphs":["..."]}}],
 "dialogue":[{{"speaker":"character name","line":"the words inside the quotes","threat":false}}],"ending_line":"..."}}"""
-    new = _finalise(llm.ask_json(SYSTEM, prompt, mock=lambda: story, required=["acts"], strong=True))
+    new = _finalise(llm.ask_json(SYSTEM + examples(), prompt, mock=lambda: story, required=["acts"], strong=True))
     if story.get("outline"):
         new["outline"] = story["outline"]
     return new

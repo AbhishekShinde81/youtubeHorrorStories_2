@@ -51,6 +51,9 @@ a job ritual, one simple rule the viewer learns early, and something trusted (a 
 a grandmother, a regular passenger) turning into the threat. Abstract or gimmicky premises
 (cursed gadgets, glitching screens) score low.
 
+Hard requirement: the threat wears the face, voice or habit of someone the narrator loves or
+trusts, and the rule fits in one spoken sentence.
+
 Pitch 5 original premises, score each 1-10 for viral potential (hook strength, relatability,
 re-watch twist, title/thumbnail appeal), then choose the best.
 Return JSON:

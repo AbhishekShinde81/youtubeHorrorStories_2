@@ -50,7 +50,7 @@ def captions_ass(segments: list[dict], out: Path, size, style_name: str, words_p
     font_name = {"Anton-Regular.ttf": "Anton", "SpecialElite-Regular.ttf": "Special Elite",
                  "Creepster-Regular.ttf": "Creepster", "Bangers-Regular.ttf": "Bangers"}[style["font"]]
     vertical = h > w
-    cap_size = 78 if vertical else 64
+    cap_size = 84 if vertical else 74
     margin_v = int(h * (0.28 if vertical else 0.08))
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {w}", f"PlayResY: {h}", "WrapStyle: 0", "",
