@@ -90,6 +90,13 @@ def preproduction(llm: LLM, config: dict, history: dict, run_dir: Path, ep: dict
             if ok or rnd == config["review"]["max_revisions"]:
                 break
             story = writer.revise(llm, config, pitch, story, review.get("notes", []))
+        restart = config["review"].get("repitch_below", 0)
+        if review.get("overall", 0) < restart and not ep.get("repitched"):
+            log("review", f"best score {review.get('overall')} < {restart}: pitching a new story")
+            for k in ("pitch", "story", "bible", "shots", "hook", "continuity"):
+                ep.pop(k, None)
+            ep["repitched"] = True
+            return preproduction(llm, config, history, run_dir, ep)
         if review.get("blocking_policy_issue"):
             raise RuntimeError(f"review manager blocked the episode for policy: {review.get('notes')}")
         ep["review"] = review
