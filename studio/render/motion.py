@@ -50,19 +50,61 @@ def kenburns(img: Path, out: Path, dur: float, move: str, size, fps: int, style_
             "-c:v", "libx264", "-preset", "veryfast" if MOCK else "medium", "-crf", "18", str(out)], "motion-kenburns")
 
 
+def fit_clip(raw: Path, out: Path, dur: float, size, fps: int, style_name: str, key: bool, grain: bool,
+             smooth: bool = False) -> None:
+    """AI clip -> exact length, frame size and grade. `smooth` fills in frames for low-fps models."""
+    clip_len = probe_duration(raw) or 5
+    slow = min(max(dur / clip_len, 1.0), 1.6)  # stretch up to 1.6x, then hold the last frame
+    w, h = size
+    rate = f"minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,setpts=PTS-STARTPTS" if smooth else f"fps={fps}"
+    vf = (f"setpts={slow:.3f}*PTS,{rate},scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},"
+          f"tpad=stop_mode=clone:stop_duration={dur:.2f},{_fx(style_name, key, 'none', fps, grain)},format=yuv420p")
+    ffmpeg(["-i", str(raw), "-vf", vf, "-an", "-frames:v", str(max(round(dur * fps), 1)), "-c:v", "libx264", "-crf", "18", str(out)], "motion-fit")
+
+
 def fal_clip(img: Path, out: Path, dur: float, prompt: str, size, fps: int, style_name: str, key: bool,
              grain: bool, mcfg: dict) -> None:
     res = images.fal_run(mcfg["fal"]["model"], {"prompt": prompt, "image_url": images._data_uri(img),
                                                 "duration": str(mcfg["fal"].get("clip_seconds", 5))})
     raw = out.with_suffix(".raw.mp4")
     raw.write_bytes(requests.get(res["video"]["url"], timeout=300).content)
-    clip_len = probe_duration(raw) or 5
-    slow = min(max(dur / clip_len, 1.0), 1.6)  # stretch up to 1.6x, then hold the last frame
-    w, h = size
-    vf = (f"setpts={slow:.3f}*PTS,fps={fps},scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
-          f"tpad=stop_mode=clone:stop_duration={dur:.2f},{_fx(style_name, key, 'none', fps, grain)},format=yuv420p")
-    ffmpeg(["-i", str(raw), "-vf", vf, "-an", "-t", f"{dur:.3f}", "-c:v", "libx264", "-crf", "18", str(out)], "motion-fal")
+    fit_clip(raw, out, dur, size, fps, style_name, key, grain)
     raw.unlink(missing_ok=True)
+
+
+_free = {"animator": None, "done": False}
+
+
+def motion_prompt(seg: dict) -> str:
+    """Image-to-video prompt: what moves in the frame, slow and subtle (free models overdo it)."""
+    what = str(seg.get("visual") or seg.get("narration") or "")[:400]
+    return (f"{what}. Subtle, slow, realistic motion: breathing, blinking, a slow head turn, hair and cloth "
+            "moving, mist drifting, light flickering. Slow cinematic push-in. Horror film, no text.")
+
+
+def free_ai_clip(seg: dict, out: Path, config: dict, style_name: str, ai_used: list) -> bool:
+    """Free AI motion through Hugging Face Spaces (Wan 2.2). False when it isn't available."""
+    hcfg = config["motion"].get("hf_space") or {}
+    if MOCK or _free["done"] or not hcfg.get("enabled", True) or len(ai_used) >= hcfg.get("max_shots", 6):
+        return False
+    from . import hf_motion
+    if _free["animator"] is None:
+        _free["animator"] = hf_motion.SpaceAnimator(hcfg)
+    raw = out.with_suffix(".ai.mp4")
+    try:
+        _free["animator"].animate(Path(seg["image"]), motion_prompt(seg), min(seg["duration"], 5.0), raw,
+                                  seed=abs(hash(str(seg.get("n")))) % 100000)
+    except hf_motion.Exhausted as exc:
+        log("motion", f"{exc}; remaining shots use camera moves")
+        _free["done"] = True
+        return False
+    except Exception as exc:  # noqa: BLE001
+        log("motion", f"free AI clip failed for segment {seg.get('n')}: {str(exc)[:200]}")
+        return False
+    fit_clip(raw, out, seg["duration"], seg["size"], config["video"]["fps"], style_name, seg.get("key", False),
+             config["video"]["film_grain"], smooth=True)
+    ai_used.append(seg.get("n"))
+    return True
 
 
 def render(seg: dict, out: Path, config: dict, style_name: str, budget, ai_used: list) -> None:
@@ -80,5 +122,7 @@ def render(seg: dict, out: Path, config: dict, style_name: str, budget, ai_used:
             return
         except Exception as exc:  # noqa: BLE001 - always fall back to the free animator
             log("motion", f"AI clip failed for segment {seg.get('n')}, using kenburns: {exc}")
+    if seg.get("key") and isinstance(seg.get("n"), (int, str)) and free_ai_clip(seg, out, config, style_name, ai_used):
+        return
     kenburns(Path(seg["image"]), out, seg["duration"], seg.get("camera_move", "slow_push_in"), size, fps,
              style_name, seg.get("key", False), grain)

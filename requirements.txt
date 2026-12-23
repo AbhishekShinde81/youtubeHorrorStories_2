@@ -5,3 +5,6 @@ edge-tts>=7.2          # free narration; bump if Microsoft's endpoint starts ret
 google-auth>=2.35
 google-auth-oauthlib>=1.2
 google-api-python-client>=2.149
+gradio_client>=2.7       # free AI motion on Hugging Face Spaces (sample scene)
+kokoro-onnx>=0.6         # free narration on the CPU (sample scene)
+soundfile>=0.13

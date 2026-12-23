@@ -116,6 +116,22 @@ def build(config: dict, segments: list[dict], run_dir: Path) -> Path:
         if src:
             layers.append((src, seg["start"] + 0.15, min(seg["duration"], 8), acfg["sfx_db"], False))
 
+    # 5. made-here layers that need no download: a low detuned drone under everything (the
+    #    "something is wrong" feeling) and a sub-bass hit on every key shot and the cold open
+    if acfg.get("synth_drone", True):
+        drone, hit = adir / "drone.wav", adir / "hit.wav"
+        ffmpeg(["-f", "lavfi", "-i", "sine=f=55:d=30", "-f", "lavfi", "-i", "sine=f=58.3:d=30", "-f", "lavfi",
+                "-i", "anoisesrc=c=brown:a=0.3:d=30", "-filter_complex",
+                "[0][1]amix=2[s];[2]lowpass=f=120[n];[s][n]amix=2,tremolo=f=0.13:d=0.5,"
+                "afade=t=in:d=1,afade=t=out:st=29:d=1[out]", "-map", "[out]", "-ar", "44100", "-ac", "2", str(drone)],
+               "audio-drone")
+        ffmpeg(["-f", "lavfi", "-i", "sine=f=42:d=2.6", "-af", "afade=t=out:d=2.6,volume=2.2", "-ar", "44100", "-ac", "2",
+                str(hit)], "audio-hit")
+        layers.append((drone, 0.0, total, acfg.get("drone_db", -22), True))
+        for seg in segments:
+            if seg.get("key") or seg.get("n") == "hook":
+                layers.append((hit, max(seg["start"] - 0.05, 0), 2.6, acfg.get("hit_db", -6), False))
+
     beds = adir / "beds.wav"
     if layers:
         ins, fl = [], []

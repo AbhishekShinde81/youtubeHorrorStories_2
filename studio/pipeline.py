@@ -138,19 +138,27 @@ def production(llm: LLM, config: dict, run_dir: Path, ep: dict) -> dict:
 
     # narration
     vcfg = config["voice"]
-    narrator = ep["pitch"]["narrator_voice"]
     vdir = run_dir / "voice"
+    cast = ep.get("cast") or voice.cast(config, bible, ep["story"], ep["pitch"]["narrator_voice"])
+    ep["cast"] = cast
+    log("voice", "cast: " + ", ".join(f"{k}={v['kokoro']}" for k, v in cast.items()))
+    narr = cast["narrator"]
     hook = ep["hook"]
     h = {"path": hook["audio"], "words": hook["words"], "duration": hook["duration"] - 0.4} \
-        if hook.get("audio") and Path(hook["audio"]).exists() and hook.get("words") else voice.synth(hook["line"], vdir / "hook.mp3", narrator, vcfg, rate="-2%")
+        if hook.get("audio") and Path(hook["audio"]).exists() and hook.get("words") else voice.speak(hook["line"], vdir / "hook", narr, config)
     hook.update(audio=h["path"], words=h["words"], duration=max(h["duration"] + 0.4, 2.2))
-    b = ep.get("bridge_audio") or voice.synth(hook["bridge"], vdir / "bridge.mp3", narrator, vcfg)
+    b = ep.get("bridge_audio") or voice.speak(hook["bridge"], vdir / "bridge", narr, config)
     ep["bridge_audio"] = b
+    dialogue = ep["story"].get("dialogue") or []
     for s in ep["shots"]:
         if s.get("audio") and Path(s["audio"]).exists() and s.get("words"):
             continue
-        r = voice.synth(s["narration"], vdir / f"shot_{s['n']:03d}.mp3", narrator, vcfg)
-        s.update(audio=r["path"], words=r["words"], duration=r["duration"] + vcfg["pause_between_shots_sec"])
+        line = voice.speaker_for(s["narration"], dialogue)
+        role = cast.get(line["speaker"], narr) if line else narr
+        s["speaker"] = line["speaker"] if line else "narrator"
+        r = voice.speak(s["narration"], vdir / f"shot_{s['n']:03d}", role, config)
+        pause = vcfg["pause_between_shots_sec"] + (0.35 if line else 0)  # let spoken lines land
+        s.update(audio=r["path"], words=r["words"], duration=r["duration"] + pause)
 
     # timeline: hook -> title card -> bridge -> shots -> end card
     title = ep["packaging"]["title"]
