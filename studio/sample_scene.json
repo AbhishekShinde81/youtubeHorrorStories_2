@@ -1,0 +1,93 @@
+{
+  "title": "The Fourth Plate",
+  "style": "realistic_cinematic",
+  "characters": [
+    {
+      "id": "arjun", "name": "Arjun", "seed": 4121,
+      "visual_prompt": "Indian man aged 30, lean face, short black wavy hair, light stubble, tired dark eyes",
+      "outfit": "a plain faded maroon cotton kurta with rolled sleeves"
+    },
+    {
+      "id": "aaji", "name": "Aaji", "seed": 7753,
+      "visual_prompt": "Indian grandmother aged 80, thin, deeply wrinkled face, white hair in a tight bun, small eyes",
+      "outfit": "a cream cotton saree with a thin dark green border and green glass bangles on both wrists"
+    }
+  ],
+  "location": {
+    "id": "house",
+    "visual_prompt": "old Konkan village house at night, dark red oxide floor, rough lime-washed walls, black wooden pillars, brass vessels, one oil lamp as the only light"
+  },
+  "shots": [
+    {
+      "n": 1, "characters": ["aaji"], "framing": "wide", "lens": "28mm", "camera_move": "slow_push_in", "motion_priority": 3,
+      "narration": "Every new moon, my grandmother served dinner for four. There were only three of us.",
+      "visual": "the grandmother kneels on the floor placing the last of four steel dinner plates in a row, a single oil lamp burning beside the plates, empty darkness behind her",
+      "motion_prompt": "the old woman slowly sets the plate down on the floor, lamp flame flickers, shadows sway on the wall, slow camera push in",
+      "sfx": "metal plate placed on floor", "mood": "calm_unease"
+    },
+    {
+      "n": 2, "characters": ["aaji"], "framing": "extreme close-up", "lens": "85mm", "camera_move": "static_breathing", "motion_priority": 1,
+      "narration": "And she had one rule. Never look at whoever sits at the fourth plate.",
+      "visual": "the grandmother's face lit from below by an oil lamp, staring straight into the camera, stern and afraid, black background",
+      "motion_prompt": "the old woman stares into the camera, slowly shakes her head once, lamp light flickers across her wrinkled face, static camera",
+      "sfx": "", "mood": "calm_unease"
+    },
+    {
+      "n": 3, "characters": ["arjun"], "framing": "close-up", "lens": "50mm", "camera_move": "slow_push_in", "motion_priority": 7,
+      "narration": "When she died, I went back to lock up the house. I put her bangles in my pocket.",
+      "visual": "the man stands in a dim room looking down at several green glass bangles resting in his open palm, grief on his face, cold window light",
+      "motion_prompt": "the man slowly closes his fingers around the green bangles and lowers his eyes, dust drifts in the light, static camera",
+      "sfx": "glass bangles clink", "mood": "aftermath"
+    },
+    {
+      "n": 4, "characters": ["arjun"], "framing": "wide", "lens": "28mm", "camera_move": "static_breathing", "motion_priority": 8,
+      "narration": "That night was a new moon. I cooked for one. I set out one plate.",
+      "visual": "seen through a dark doorway, the man sits alone cross-legged on the floor before a single steel plate of rice, one oil lamp, deep darkness all around him",
+      "motion_prompt": "the man sits still and breathes, the lamp flame wavers, darkness behind him seems to shift, very slow push in through the doorway",
+      "sfx": "night crickets", "mood": "calm_unease"
+    },
+    {
+      "n": 5, "characters": [], "framing": "high angle", "lens": "35mm", "camera_move": "slow_push_in", "motion_priority": 4,
+      "narration": "When I came back with the water, there were four.",
+      "visual": "four steel dinner plates of rice in a perfect row on a dark red floor, one oil lamp, no people, long shadows",
+      "motion_prompt": "the lamp flame shrinks and gutters, shadows of the plates stretch across the floor, slow camera push in",
+      "sfx": "low horror hit", "mood": "rising_tension"
+    },
+    {
+      "n": 6, "characters": [], "framing": "extreme close-up", "lens": "100mm macro", "camera_move": "slow_push_in", "motion_priority": 6,
+      "narration": "The rice on the fourth was already half eaten.",
+      "visual": "a steel plate of white rice, half of it gone, wet finger marks dragged through the rice, dim lamp light, dark floor",
+      "motion_prompt": "a few grains of rice slide and fall into the finger marks as if just touched, steam curls up, static camera",
+      "sfx": "", "mood": "rising_tension"
+    },
+    {
+      "n": 7, "characters": ["arjun"], "framing": "close-up", "lens": "50mm", "camera_move": "handheld", "motion_priority": 2,
+      "narration": "Then, behind me, I heard bangles.",
+      "visual": "the man's frightened face in the foreground, eyes looking down, behind him out of focus in the dark doorway stands the thin silhouette of an old woman in a pale saree",
+      "motion_prompt": "the man freezes and stops breathing, his eyes widen but stay down, behind him the blurred pale figure slowly tilts its head, static camera",
+      "sfx": "glass bangles jingle", "mood": "rising_tension"
+    },
+    {
+      "n": 8, "characters": [], "framing": "close-up", "lens": "85mm", "camera_move": "static_breathing", "motion_priority": 5,
+      "narration": "Good boy. You kept your eyes down.", "voice": "whisper",
+      "visual": "a very old thin wrinkled hand with long grey fingernails and green glass bangles on the wrist reaches out of total darkness toward a steel plate of rice on the floor",
+      "motion_prompt": "the old hand creeps slowly forward out of the darkness toward the rice, fingers uncurling, bangles sliding on the wrist, static camera",
+      "sfx": "", "mood": "terror"
+    },
+    {
+      "n": 9, "characters": ["arjun"], "framing": "extreme close-up", "lens": "85mm", "camera_move": "slow_push_in", "motion_priority": 9,
+      "narration": "I almost turned around. But her bangles were still in my pocket.",
+      "visual": "extreme close-up of the man's terrified eyes looking down, a bead of sweat on his cheek, warm lamp light on one side, black on the other",
+      "motion_prompt": "his eyes tremble and slowly begin to turn to the side, then snap back down, sweat runs down his cheek, static camera",
+      "sfx": "heartbeat", "mood": "terror"
+    },
+    {
+      "n": 10, "characters": ["arjun"], "framing": "wide", "lens": "24mm", "camera_move": "slow_pull_out", "motion_priority": 10,
+      "narration": "So I looked at my plate. And beside me, something began to eat.",
+      "visual": "the man sits cross-legged with head bowed before the row of four steel plates, right beside him in the dark sits a hunched thin figure in a pale saree with its face completely hidden in black shadow",
+      "motion_prompt": "the hunched figure slowly lowers its hidden head toward the plate, the man stays frozen with head bowed, the lamp goes out, static camera",
+      "sfx": "wet chewing", "mood": "terror"
+    }
+  ],
+  "ambience": "night crickets village wind"
+}
