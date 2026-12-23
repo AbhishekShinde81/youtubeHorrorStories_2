@@ -28,6 +28,28 @@ def _creds():
     return creds
 
 
+def token_channel(creds=None) -> tuple[str, str]:
+    """(channel id, channel name) that the token uploads to."""
+    from googleapiclient.discovery import build
+    yt = build("youtube", "v3", credentials=creds or _creds())
+    items = yt.channels().list(part="snippet", mine=True).execute().get("items") or []
+    if not items:
+        raise RuntimeError("the YouTube token has no channel")
+    return items[0]["id"], items[0]["snippet"]["title"]
+
+
+def check_channel(config: dict, creds=None) -> str:
+    """Raises if the token would upload to a different channel than config youtube.channel_id."""
+    want = (config.get("youtube") or {}).get("channel_id")
+    cid, name = token_channel(creds)
+    if want and cid != want:
+        raise RuntimeError(
+            f"the YouTube token uploads to '{name}' ({cid}), not the channel in config.yaml ({want}). "
+            "Make a new token and choose the right channel when Google asks "
+            "(python -m studio.publish.youtube --authorize), then update the YOUTUBE_TOKEN_JSON secret.")
+    return f"{name} ({cid})"
+
+
 def publish_time(config: dict) -> datetime | None:
     s = config["schedule"]
     if s["publish_mode"] != "scheduled":
@@ -63,7 +85,9 @@ def upload(config: dict, video: Path, thumb: Path | None, title: str, descriptio
     from googleapiclient.discovery import build
     from googleapiclient.http import MediaFileUpload
 
-    yt = build("youtube", "v3", credentials=_creds())
+    creds = _creds()
+    check_channel(config, creds)  # never upload to the wrong channel
+    yt = build("youtube", "v3", credentials=creds)
     ycfg, mode = config["youtube"], config["schedule"]["publish_mode"]
     status = {"privacyStatus": "public" if mode == "public" else "private",
               "selfDeclaredMadeForKids": bool(ycfg["made_for_kids"]),
@@ -98,8 +122,12 @@ def _authorize():
 
     if not CLIENT_SECRET.exists():
         raise SystemExit("Put your Google Cloud OAuth 'Desktop app' client file at client_secret.json first.")
-    creds = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRET), SCOPES).run_local_server(port=0)
+    # select_account makes Google show the account and channel picker even if you are signed in
+    creds = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRET), SCOPES).run_local_server(
+        port=0, prompt="consent select_account")
     TOKEN.write_text(creds.to_json(), encoding="utf-8")
+    cid, name = token_channel(creds)
+    print(f"\nThis token uploads to: {name} ({cid})")
     print(f"Saved {TOKEN}. Paste its contents into the YOUTUBE_TOKEN_JSON GitHub secret.")
 
 

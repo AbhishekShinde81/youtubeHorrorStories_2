@@ -141,6 +141,8 @@ video:
   end_card_sec: 4
 
 youtube:
+  # Uploads stop (with a message) if the YouTube token belongs to any other channel.
+  channel_id: "UCDTDMa81KWJpfebBg_dTH0g"   # Untold_HorrorStories (@untold_horrorstories)
   category_id: "24"                   # Entertainment
   default_tags: ["horror stories", "scary stories", "horror", "creepy", "animated horror"]
   contains_synthetic_media: true      # YouTube AI disclosure flag: keep true for realistic AI footage
