@@ -31,6 +31,10 @@ What makes a horror narration go viral (follow all of it):
 - At least two short spoken lines of dialogue from the threat; they are the most quotable moments.
 - No explaining the monster. The final line is a gut-punch the viewer will repeat in comments.
 
+The channel tells INDIAN horror stories: Indian places, families and words (Dadi, beta, Khoka,
+chai, the last local train), used naturally and explained by context, never in a glossary.
+The story is fiction; never claim it is true or name real people, crimes or disasters.
+
 The channel's best episodes set the bar. Match all of this:
 - First person, told like a confession by someone who survived and still isn't safe.
 - A culturally specific folk belief or job ritual with one simple rule ("if someone calls your

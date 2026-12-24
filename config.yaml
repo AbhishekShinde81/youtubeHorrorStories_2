@@ -40,22 +40,22 @@ styles:
   graphic_novel: 0
 
 subgenres:
-  - "folk horror in a remote village"
-  - "haunted house with a family secret"
-  - "urban legend that turns out true"
-  - "cursed object bought second-hand"
-  - "night-shift worker encounters something wrong"
-  - "isolated road trip gone wrong"
-  - "possession told from a sibling's view"
-  - "cosmic dread at sea"
-  - "creature in the woods"
-  - "Indian village folklore (churel, brahmarakshas, pishach)"
-  - "abandoned hospital or asylum"
-  - "rules-based horror (follow the rules or die)"
-  - "Bengali folklore (nishi, petni, mechho bhoot, brahmadaitya)"
-  - "South Indian folklore (yakshi, mohini, odiyan)"
-  - "a dead relative's voice or habit comes back wrong"
-  - "night-shift job with a strict written rulebook"
+# The channel tells Indian horror stories. One kind is picked per episode, never one of the last four.
+# Stories are fiction: "experience" and "news" kinds are told in that style, never as real events or people.
+  - "village folklore: a local spirit and the rule the whole village obeys (churel, chudail, pishach, brahmarakshas)"
+  - "Bengali folklore told by the family (nishi, petni, shakchunni, mechho bhoot, brahmadaitya)"
+  - "South Indian folklore (yakshi, mohini, odiyan, kuttichathan, Kerala tharavad)"
+  - "Rajasthani or Gujarati desert folklore (haveli, stepwell, dakan, haunted fort town)"
+  - "Himalayan or north-east folklore (hill road, pine forest, monastery, Assam tea estate, daayan)"
+  - "Konkan or Maharashtra coast folklore (vetal, sea-facing wada, fishing village, ghost of the ghat road)"
+  - "a story Grandmother (Dadi/Nani/Thakuma/Paati) told at night, framed by the grandchild remembering it"
+  - "first-person 'this happened to me' experience: an ordinary person, an ordinary job or trip in India"
+  - "modern city India: PG hostel, night-shift call centre, gated society, Mumbai local, Delhi Metro last train"
+  - "highway and travel: night bus, truck driver at a dhaba, sleeper-class train, ghat road at 2 AM"
+  - "inspired by the kind of thing in recent news or viral reels (fictional people and places, never a real incident)"
+  - "rules-based horror in an Indian setting (a written list of rules for a night job, a hostel, a temple town)"
+  - "a dead relative's voice or habit comes back wrong, in an Indian family"
+  - "non-Indian wildcard: rules-based or folk horror anywhere in the world"   # kept rare on purpose
 
 writer:
   history_window: 40                  # premises/twists shown to the writer to avoid repeats
