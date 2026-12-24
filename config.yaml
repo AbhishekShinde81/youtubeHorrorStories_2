@@ -1,7 +1,8 @@
 # Horror Studio: every behavioural knob lives here, nothing is hard-coded in studio/.
 
 channel:
-  name: "Midnight Archive"            # used in descriptions and the end card
+  name: "Untold Horror Stories"       # used in descriptions and the end card
+  audience: "Indians living in the USA (English narration, Indian settings)"
   language: "en"
   format: "long"                      # "long" = 16:9 1920x1080 | "short" = 9:16 1080x1920
   target_minutes: 3.5                 # long format target length (narration drives the real length)
@@ -40,7 +41,7 @@ styles:
   graphic_novel: 0
 
 subgenres:
-# The channel tells Indian horror stories. One kind is picked per episode, never one of the last four.
+# The channel tells ONLY Indian horror stories (Indian origin, places, people, scenes). One kind is picked per episode, never one of the last four.
 # Stories are fiction: "experience" and "news" kinds are told in that style, never as real events or people.
   - "village folklore: a local spirit and the rule the whole village obeys (churel, chudail, pishach, brahmarakshas)"
   - "Bengali folklore told by the family (nishi, petni, shakchunni, mechho bhoot, brahmadaitya)"
@@ -55,7 +56,9 @@ subgenres:
   - "inspired by the kind of thing in recent news or viral reels (fictional people and places, never a real incident)"
   - "rules-based horror in an Indian setting (a written list of rules for a night job, a hostel, a temple town)"
   - "a dead relative's voice or habit comes back wrong, in an Indian family"
-  - "non-Indian wildcard: rules-based or folk horror anywhere in the world"   # kept rare on purpose
+  - "a journey: friends' road trip, night bike ride or camping in a named Indian region (the channel's most-watched kind)"
+  - "a rented house or new flat in an Indian city, and what the landlord did not say"
+  - "a family wedding, a hostel, or a visit to relatives in the native village"
 
 writer:
   history_window: 40                  # premises/twists shown to the writer to avoid repeats

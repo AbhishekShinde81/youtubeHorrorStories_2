@@ -33,6 +33,9 @@ What makes a horror narration go viral (follow all of it):
 
 The channel tells INDIAN horror stories: Indian places, families and words (Dadi, beta, Khoka,
 chai, the last local train), used naturally and explained by context, never in a glossary.
+Listeners are mostly Indians living in the USA: narrate in clear English, name the place (state and
+town) in the first lines, and let small home details (steel tumbler, tubelight hum, temple bell,
+power cut) make them feel they are back there.
 The story is fiction; never claim it is true or name real people, crimes or disasters.
 
 The channel's best episodes set the bar. Match all of this:
@@ -46,6 +49,8 @@ The channel's best episodes set the bar. Match all of this:
   must be obvious from the sentence before.
 - The planted detail is tiny and human (what grandmother always called him), and the reveal is
   one plain sentence: "Because Thakuma never called me Ronu. Only Maa did."
+- The rule is spoken within the first 15 seconds. Every act ends on a one-line cliffhanger
+  (a sound, a wrong detail, a voice) so nobody clicks away between acts.
 - The ending pulls the threat into the present ("It has called twice. And tonight is the third night.").
 Example of the voice (never reuse its content):
   I didn't answer. I bit my own hand until it bled... and I didn't answer. In the morning there

@@ -12,7 +12,9 @@ SYSTEM = """You are a horror film director and storyboard artist. You think in s
 lens, camera move, lighting, blocking, and what is hidden from the viewer. You use classic
 horror grammar: negative space, slow push-ins, something in the background out of focus,
 reveal on the cut, Dutch angle only at peak dread. Your shot descriptions are concrete and
-visual (what the camera SEES), never abstract emotions."""
+visual (what the camera SEES), never abstract emotions. Every story is set in India: each shot
+names at least one concrete Indian detail of the place (signboard in the local script, steel
+utensils, a calendar of a god on the wall, a rickshaw, a peepal tree), never generic Western sets."""
 
 CAMERA_MOVES = ["slow_push_in", "slow_pull_out", "pan_left", "pan_right", "tilt_up", "tilt_down",
                 "handheld", "static_breathing", "snap_zoom", "dutch_drift"]
@@ -91,28 +93,59 @@ twist; tease it."""
 
 
 def hook(llm: LLM, pitch: dict, story: dict, bible: dict, shot_list: list[dict]) -> dict:
+    """Cold open for the first 3-5 seconds: two flash cuts of the scariest frames, then one spoken
+    line (ideally the threat itself, in its own voice) and a red on-screen line. Three candidates
+    are written and scored; the best one wins."""
     key = [s for s in shot_list if s.get("key")] or shot_list[-3:]
+    lines = [d["speaker"] + ': "' + d["line"] + '"' for d in story.get("dialogue") or []]
     prompt = f"""Logline: {pitch['logline']}
+Rule: {pitch.get('rule_or_mystery', '')}
 Twist (do NOT reveal): {pitch['twist']}
-Key shots: {[{k: s[k] for k in ('n', 'visual', 'narration')} for s in key][:8]}
+Spoken lines in the story: {lines}
+Key shots: {[{k: s[k] for k in ('n', 'visual', 'narration')} for s in key][:10]}
 
-Write the cold open. Rules: spoken line max 12 words (under 3 seconds), on-screen text max
-5 words in caps, the visual reuses a key shot's location and characters at its scariest moment.
-Also write a one-sentence "bridge" spoken right after the hook that opens a loop
-(e.g. "But to understand that night, you need to know about the rule.").
-Return JSON: {{"line":"...","overlay_text":"...","source_shot":<n>,"visual":"...","camera_move":"snap_zoom",
-"sfx":"...","bridge":"..."}}"""
+Write 3 DIFFERENT cold opens for the first 3-5 seconds, then score each 1-10 for "would a
+scrolling viewer stop and stay". Proven patterns, use one per candidate:
+- the threat speaks: one of the story's spoken lines, in the threat's voice (strongest)
+- the rule as a warning: "If someone calls your name twice at night... don't answer."
+- an impossible detail stated flatly: "My grandmother died in March. She called me last night."
+Rules: spoken line max 14 words; on-screen text max 4 words, a warning or a question, not the
+same words as the line; "flash_shots" = 2 key shot numbers (the most frightening images, shown
+for half a second each before the line); never reveal the twist.
+"speaker" is "narrator" or the exact speaker name from the spoken lines above.
+Also a one-sentence "bridge" spoken right after the title that states the rule or the stakes
+and opens a loop (e.g. "In my grandmother's village, there is only one rule after dark.").
+Return JSON: {{"candidates":[{{"line":"...","speaker":"narrator","overlay_text":"...","source_shot":<n>,
+"flash_shots":[<n>,<n>],"visual":"...","bridge":"...","score":0}}]}}"""
 
     def mock():
-        return {"line": "Every seven minutes, one of them disappears.", "overlay_text": "DON'T COUNT THEM",
-                "source_shot": key[0]["n"], "visual": key[0]["visual"], "camera_move": "snap_zoom",
-                "sfx": "horror stinger", "bridge": "It started on my third night shift."}
+        return {"candidates": [{"line": "Every seven minutes, one of them disappears.", "speaker": "narrator",
+                                "overlay_text": "DON'T COUNT THEM", "source_shot": key[0]["n"],
+                                "flash_shots": [s["n"] for s in key[:2]], "visual": key[0]["visual"],
+                                "bridge": "It started on my third night shift.", "score": 8}]}
 
-    h = llm.ask_json(HOOK_SYSTEM, prompt, mock=mock, temperature=0.8, required=["line"])
+    res = llm.ask_json(HOOK_SYSTEM, prompt, mock=mock, temperature=0.8, required=["candidates"])
+    cands = [c for c in res.get("candidates") or [] if isinstance(c, dict) and str(c.get("line", "")).strip()]
+    if not cands:
+        raise ValueError("no usable cold open")
+
+    def score(c):
+        try:
+            return float(c.get("score") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    h = max(cands, key=score)
     h.setdefault("overlay_text", "")
     h.setdefault("bridge", "It started like any other night.")
     h.setdefault("visual", key[0]["visual"])
-    h.setdefault("camera_move", "snap_zoom")
+    h["camera_move"] = "snap_zoom"
+    h.setdefault("sfx", "horror stinger")
+    speakers = {d["speaker"] for d in story.get("dialogue") or []}
+    if h.get("speaker") not in speakers:
+        h["speaker"] = "narrator"
+    known = {s["n"] for s in shot_list}
+    flash = [n for n in (h.get("flash_shots") or []) if isinstance(n, int) and n in known][:2]
+    h["flash_shots"] = flash or [s["n"] for s in key[:2]]
     src = next((s for s in shot_list if s["n"] == h.get("source_shot")), key[0])
     h.update(location_id=src["location_id"], characters=src["characters"], act=src["act"],
              framing="close-up", lens="35mm", lighting=src["lighting"], key=True)
