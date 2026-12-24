@@ -13,6 +13,10 @@ on:
         description: "Upload to YouTube"
         type: boolean
         default: true
+      new_story:
+        description: "Start a NEW story (untick to continue the last unfinished one, e.g. a paused 10-minute episode)"
+        type: boolean
+        default: true
       minutes:
         description: "Length of this episode in minutes (blank = normal 3.5). Long ones may take 2-3 days of runs"
         type: string
@@ -81,7 +85,10 @@ jobs:
         if: ${{ !inputs.sample }}
         run: |
           ARGS=""
+          # the daily automatic run always starts a new story (a paused long episode continues on days off)
+          [ "${{ github.event_name }}" = "schedule" ] && ARGS="$ARGS --new-story"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            [ "${{ inputs.new_story }}" = "true" ] && ARGS="$ARGS --new-story"
             [ "${{ inputs.force }}" = "true" ] && ARGS="$ARGS --force"
             [ "${{ inputs.upload }}" = "false" ] && ARGS="$ARGS --no-upload"
             if [[ "$MINUTES" =~ ^[0-9]+([.][0-9]+)?$ ]]; then ARGS="$ARGS --minutes $MINUTES"; fi

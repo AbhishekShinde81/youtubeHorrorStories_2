@@ -15,6 +15,8 @@ Publish (studio/publish): YouTube upload with AI disclosure, thumbnail, schedule
 """
 from __future__ import annotations
 
+import os
+
 import argparse
 import random
 import sys
@@ -32,7 +34,7 @@ from .render import thumbnail as thumbnail_mod
 HISTORY = STATE_DIR / "history.json"
 
 
-def find_unfinished(max_age_days: int = 4) -> Path | None:
+def find_unfinished(max_age_days: int = 4, long_only: bool = False) -> Path | None:
     """Latest run folder that has saved progress but no finished episode. Finished folders older
     than the newest one are deleted so the CI cache stays small."""
     from .core import OUTPUT_ROOT
@@ -47,13 +49,27 @@ def find_unfinished(max_age_days: int = 4) -> Path | None:
             age = (datetime.now(timezone.utc) - datetime.strptime(d.name, "%Y%m%d_%H%M%S").replace(tzinfo=timezone.utc)).days
         except ValueError:
             continue
-        if not ep.get("done") and ep.get("pitch") and age <= max_age_days:
+        if long_only and not ep.get("long"):
+            continue
+        if not ep.get("done") and ep.get("pitch") and age <= (14 if ep.get("long") else max_age_days):
             return d
     return None
 
 
+def drop_unfinished_short() -> None:
+    """A new story replaces half-made normal episodes. Half-made long episodes are kept (finished on days off)."""
+    from .core import OUTPUT_ROOT
+    import shutil
+    for d in OUTPUT_ROOT.glob("*"):
+        ep = read_json(d / "episode.json", {}) or {}
+        if (d / "episode.json").exists() and not ep.get("done") and not ep.get("long"):
+            log("pipeline", f"new story requested: dropping the unfinished episode in {d.name}")
+            shutil.rmtree(d, ignore_errors=True)
+
+
 def due_today(config: dict, history: dict) -> bool:
-    last = history.get("last_published_date")
+    dates = [x for x in (history.get("last_published_date"), history.get("last_episode_date")) if x]
+    last = max(dates) if dates else None
     if not last:
         return True
     gap = (date.today() - date.fromisoformat(last)).days
@@ -251,14 +267,27 @@ def main() -> int:
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--no-upload", action="store_true")
     ap.add_argument("--resume", type=Path)
+    ap.add_argument("--new-story", action="store_true", help="start a new story instead of continuing saved progress")
     ap.add_argument("--minutes", type=float, default=0, help="target length for this episode only (e.g. 10)")
     args = ap.parse_args()
 
     config = load_config()
     history = read_json(HISTORY, {}) or {}
-    if not args.force and not args.resume and not due_today(config, history):
-        log("pipeline", f"not due today (cadence={config['schedule']['cadence']}, last={history.get('last_published_date')}); exiting")
-        return 0
+    due = args.force or bool(args.resume) or due_today(config, history)
+    if args.resume:
+        run_dir = args.resume
+    elif not due:
+        # day off in the cadence: use the free pictures to continue a paused long episode, if any
+        run_dir = find_unfinished(long_only=True)
+        if not run_dir:
+            log("pipeline", f"not due today (cadence={config['schedule']['cadence']}); exiting")
+            return 0
+        log("pipeline", "day off: continuing the paused long episode")
+    elif args.new_story:
+        drop_unfinished_short()
+        run_dir = new_run_dir()
+    else:
+        run_dir = find_unfinished() or new_run_dir()
 
     upload = not args.no_upload and not MOCK
     try:
@@ -267,7 +296,6 @@ def main() -> int:
         log("preflight", str(exc))
         return 1
 
-    run_dir = args.resume or find_unfinished() or new_run_dir()
     ep = read_json(run_dir / "episode.json", {}) or {}
     if args.minutes and "pitch" not in ep:
         ep["target_minutes"] = args.minutes
@@ -312,6 +340,8 @@ def main() -> int:
             "url": (ep.get("youtube") or {}).get("url")})
         if ep.get("youtube"):
             history["last_published_date"] = date.today().isoformat()
+        if ep.get("youtube") or os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+            history["last_episode_date"] = date.today().isoformat()  # cadence counts automatic episodes too
         write_json(HISTORY, history)
     log("pipeline", f"done: {ep['final_video']} ({ep['runtime_sec']}s), review score {ep['review'].get('overall')}")
     return 0
