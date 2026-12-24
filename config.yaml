@@ -9,7 +9,8 @@ channel:
   short_max_seconds: 58               # used when format = "short"
 
 schedule:
-  cadence: "alternate"                # "daily" | "alternate" (every other day)
+  cadence: "daily"                    # "daily" | "alternate" (every other day). Daily turns into every other day by
+                                      # itself while a long (e.g. 10-minute) episode is paused, until it is finished
   publish_hour_utc: 22                # YouTube publishAt hour: 22:00 UTC = 5 PM New York (EST), 3:30 AM IST
   publish_mode: "private"             # "private" (you review first) | "scheduled" (auto public at publish hour) | "public"
 

@@ -73,7 +73,9 @@ def due_today(config: dict, history: dict) -> bool:
     if not last:
         return True
     gap = (date.today() - date.fromisoformat(last)).days
-    return gap >= (2 if config["schedule"]["cadence"] == "alternate" else 1)
+    # while a long episode is paused, keep every other day free so it can use that day's free pictures
+    alternate = config["schedule"]["cadence"] == "alternate" or find_unfinished(long_only=True) is not None
+    return gap >= (2 if alternate else 1)
 
 
 # ------------------------------------------------------------------ pre-production
