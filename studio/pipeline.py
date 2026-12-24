@@ -56,6 +56,33 @@ def find_unfinished(max_age_days: int = 4, long_only: bool = False) -> Path | No
     return None
 
 
+def prune_finished(keep: Path) -> None:
+    """Finished episodes from earlier runs are already in their own downloads: remove them so this run's
+    download and the saved-progress cache hold only what is still needed."""
+    from .core import OUTPUT_ROOT
+    import shutil
+    for d in OUTPUT_ROOT.glob("*"):
+        if d.resolve() != keep.resolve() and (read_json(d / "episode.json", {}) or {}).get("done"):
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def ci_report(title: str, text: str, level: str = "notice") -> None:
+    """Show the outcome at the top of the GitHub run page (annotation + job summary)."""
+    print(f"::{level} title={title}::{text}", flush=True)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(f"## {title}\n\n{text}\n\n")
+
+
+def ci_episode_dir(run_dir: Path) -> None:
+    """Tell the workflow which folder is this run's episode, so the download holds only that one."""
+    env = os.environ.get("GITHUB_ENV")
+    if env:
+        with open(env, "a", encoding="utf-8") as f:
+            f.write(f"EPISODE_DIR={os.path.relpath(run_dir)}\n")
+
+
 def drop_unfinished_short() -> None:
     """A new story replaces half-made normal episodes. Half-made long episodes are kept (finished on days off)."""
     from .core import OUTPUT_ROOT
@@ -283,6 +310,7 @@ def main() -> int:
         run_dir = find_unfinished(long_only=True)
         if not run_dir:
             log("pipeline", f"not due today (cadence={config['schedule']['cadence']}); exiting")
+            ci_report("No episode today", "Not due today in the posting schedule, and nothing is paused.")
             return 0
         log("pipeline", "day off: continuing the paused long episode")
     elif args.new_story:
@@ -291,14 +319,18 @@ def main() -> int:
     else:
         run_dir = find_unfinished() or new_run_dir()
 
+    prune_finished(keep=run_dir)
+    ci_episode_dir(run_dir)
     upload = not args.no_upload and not MOCK
     try:
         upload = preflight.run(config, upload=upload)
     except preflight.PreflightError as exc:
         log("preflight", str(exc))
+        ci_report("Episode not started", str(exc).replace("\n", " "), "error")
         return 1
 
     ep = read_json(run_dir / "episode.json", {}) or {}
+    resuming = bool(ep.get("pitch"))
     if args.minutes and "pitch" not in ep:
         ep["target_minutes"] = args.minutes
     if ep.get("target_minutes"):
@@ -308,7 +340,7 @@ def main() -> int:
             config["subgenres"] = [s for s in config["subgenres"] if "journey" in s or "highway" in s] or config["subgenres"]
         log("pipeline", f"this episode: about {ep['target_minutes']:g} minutes")
     llm = LLM(config["llm"])
-    log("pipeline", f"run dir {run_dir}{' (resuming saved progress)' if ep else ''}{' (MOCK)' if MOCK else ''}")
+    log("pipeline", f"run dir {run_dir}{' (resuming saved progress)' if resuming else ' (new story)'}{' (MOCK)' if MOCK else ''}")
     try:
         preproduction(llm, config, history, run_dir, ep)
         if not (ep.get("final_video") and Path(ep["final_video"]).exists()):
@@ -323,10 +355,17 @@ def main() -> int:
         made = sum(1 for s in ep.get("shots", []) if s.get("image") and Path(s["image"]).exists())
         log("pipeline", f"PAUSED: today's free pictures are used up ({made} of {len(ep.get('shots', []))} shots done). "
                         "Progress is saved; run again after 5:30 AM IST and it continues from here.")
+        title = (ep.get("packaging") or {}).get("title", "")
+        ci_report("Episode PAUSED (not finished yet)",
+                  f"{title}: today's free pictures ran out after {made} of {len(ep.get('shots', []))} shots. "
+                  "No video yet. Progress is saved; the next run after 5:30 AM IST continues it "
+                  "(Run workflow with 'New story' unticked, or wait for the automatic run on a day off).", "warning")
         return 0
     except Exception:
         traceback.print_exc()
         log("pipeline", f"FAILED. Progress is saved in {run_dir}; the next run continues from the last finished step.")
+        ci_report("Episode FAILED", "See the Produce episode step for the error. Progress is saved; "
+                  "Run workflow with 'New story' unticked continues from the last finished step.", "error")
         return 1
 
     ep["done"] = True
@@ -346,6 +385,10 @@ def main() -> int:
             history["last_episode_date"] = date.today().isoformat()  # cadence counts automatic episodes too
         write_json(HISTORY, history)
     log("pipeline", f"done: {ep['final_video']} ({ep['runtime_sec']}s), review score {ep['review'].get('overall')}")
+    yt = (ep.get("youtube") or {}).get("url")
+    ci_report("Episode FINISHED", f"{ep['packaging']['title']} ({int(ep['runtime_sec']) // 60} min "
+              f"{int(ep['runtime_sec']) % 60} s, review {ep['review'].get('overall')}). "
+              + (f"Uploaded: {yt}" if yt else "Not uploaded: download it from Artifacts below."))
     return 0
 
 
