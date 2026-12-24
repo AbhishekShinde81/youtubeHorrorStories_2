@@ -152,7 +152,8 @@ def production(llm: LLM, config: dict, run_dir: Path, ep: dict) -> dict:
     narr = cast["narrator"]
     hook = ep["hook"]
     h = {"path": hook["audio"], "words": hook["words"], "duration": hook["duration"] - 0.4} \
-        if hook.get("audio") and Path(hook["audio"]).exists() and hook.get("words") else voice.speak(hook["line"], vdir / "hook", narr, config)
+        if hook.get("audio") and Path(hook["audio"]).exists() and hook.get("words") else voice.speak(
+            hook["line"], vdir / "hook", cast.get(hook.get("speaker"), narr), config)
     hook.update(audio=h["path"], words=h["words"], duration=max(h["duration"] + 0.4, 2.2))
     b = ep.get("bridge_audio") or voice.speak(hook["bridge"], vdir / "bridge", narr, config)
     ep["bridge_audio"] = b
@@ -176,9 +177,14 @@ def production(llm: LLM, config: dict, run_dir: Path, ep: dict) -> dict:
     end_img = assemble.text_card(Path(ep["shots"][-1]["image"]), run_dir / "end_card.jpg", size,
                                  [(config["channel"]["name"].upper(), 120), ("NEW STORY EVERY " +
                                   ("OTHER DAY" if config["schedule"]["cadence"] == "alternate" else "DAY"), 54)], style)
+    by_n = {s["n"]: s for s in ep["shots"]}
+    flashes = [{"n": f"flash{i}", "image": by_n[n]["image"], "duration": 0.5, "camera_move": "snap_zoom",
+                "audio": None, "words": [], "mood": "terror", "ambience": "", "sfx": "", "flash": True}
+               for i, n in enumerate(hook.get("flash_shots") or []) if n in by_n and by_n[n].get("image")]
     segs = [
+        *flashes,
         {**hook, "n": "hook", "camera_move": hook.get("camera_move", "snap_zoom"), "mood": "terror", "ambience": ""},
-        {"n": "title", "image": str(title_img), "duration": 2.0, "camera_move": "static_breathing", "audio": None,
+        {"n": "title", "image": str(title_img), "duration": 1.6, "camera_move": "static_breathing", "audio": None,
          "sfx": "horror stinger hit", "mood": "calm_unease", "words": []},
         {"n": "bridge", "image": loc_plate or ep["shots"][0]["image"], "duration": b["duration"] + 0.4, "audio": b["path"],
          "words": b["words"], "camera_move": "slow_push_in", "mood": "calm_unease",

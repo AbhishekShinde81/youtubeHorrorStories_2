@@ -17,9 +17,13 @@ def build(pack: dict, bible: dict, style_name: str, cfg: dict, run_dir: Path, bu
     loc = next((l for l in bible["locations"] if l["id"] == t.get("location_id")), bible["locations"][0])
     side = "left" if t.get("text_side") == "right" else "right"
     prompt = ", ".join([
-        style["prompt"], "YouTube horror thumbnail, extreme emotion, very high contrast, rim light, simple composition",
-        f"subject on the {side} third of the frame, empty dark negative space on the {t.get('text_side', 'right')}",
+        style["prompt"], "YouTube horror thumbnail, extreme fear, very high contrast, simple composition",
+        f"one large Indian face filling about a third of the frame on the {side} side, eyes wide and brightly lit, "
+        f"skin bright and well exposed, cold blue-teal night with a red glow, "
+        f"empty dark negative space on the {t.get('text_side', 'right')}",
         t["focal"], *[f"{c['visual_prompt']}, wearing {costume_for(c, 4)}" for c in chars],
+        *([f"behind them: {t['threat']}"] if t.get("threat") else []),
+        *([f"clearly visible: {t['indian_object']}"] if t.get("indian_object") else []),
         f"background: {loc['visual_prompt']}", "no text"])
     refs = [Path(c["portrait_image"]) for c in chars if c.get("portrait_image")]
     raw = images.generate(prompt, run_dir / "thumbnail_raw.jpg", cfg, (1280, 720), 4242, refs=refs, budget=budget)
@@ -48,9 +52,22 @@ def build(pack: dict, bible: dict, style_name: str, cfg: dict, run_dir: Path, bu
         color = style["thumb_accent"] if i == len(lines) - 1 and len(lines) > 1 else style["thumb_text_color"]
         d.text((x0, y), ln, font=font, fill=color, stroke_width=10, stroke_fill=(0, 0, 0))
         y += size * 1.1
+    _place_plate(im, t.get("place", ""), x0 if t.get("text_side", "right") == "right" else 40, style)
     out = run_dir / "thumbnail.jpg"
     im.save(out, quality=90, optimize=True)
     return out
+
+
+def _place_plate(im: Image.Image, place: str, x: float, style: dict) -> None:
+    """Road-sign style plate with the place name (top of the text side), as top Indian horror channels do."""
+    if not place:
+        return
+    d = ImageDraw.Draw(im)
+    font = ImageFont.truetype(str(FONTS / style["font"]), 54)
+    w = d.textlength(place, font=font)
+    x, y = int(x), 40
+    d.rounded_rectangle([x, y, x + w + 44, y + 80], radius=10, fill=(250, 204, 21), outline=(0, 0, 0), width=5)
+    d.text((x + 22, y + 10), place, font=font, fill=(0, 0, 0))
 
 
 def from_frame(pack: dict, frame: Path, style_name: str, run_dir: Path) -> Path:
@@ -67,6 +84,7 @@ def from_frame(pack: dict, frame: Path, style_name: str, run_dir: Path) -> Path:
         font = ImageFont.truetype(str(FONTS / style["font"]), size)
     d.text(((im.width - d.textlength(text, font=font)) / 2, im.height - size * 1.4), text, font=font,
            fill=style["thumb_text_color"], stroke_width=10, stroke_fill=(0, 0, 0))
+    _place_plate(im, pack["thumbnail"].get("place", ""), 40, style)
     out = run_dir / "thumbnail.jpg"
     im.save(out, quality=90)
     return out

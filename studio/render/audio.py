@@ -129,7 +129,7 @@ def build(config: dict, segments: list[dict], run_dir: Path) -> Path:
                 str(hit)], "audio-hit")
         layers.append((drone, 0.0, total, acfg.get("drone_db", -22), True))
         for seg in segments:
-            if seg.get("key") or seg.get("n") == "hook":
+            if seg.get("key") or seg.get("n") == "hook" or seg.get("flash"):
                 layers.append((hit, max(seg["start"] - 0.05, 0), 2.6, acfg.get("hit_db", -6), False))
 
     beds = adir / "beds.wav"
@@ -149,9 +149,13 @@ def build(config: dict, segments: list[dict], run_dir: Path) -> Path:
         ffmpeg(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{total:.3f}", str(beds)])
 
     # 5. duck beds under narration, mix, loudness-normalise
+    # a split second of near-silence right before each scare makes the hit land (pattern interrupt)
+    dips = [s["start"] for s in segments if s.get("key") and isinstance(s.get("n"), int) and s["start"] > 3]
+    gate = "+".join(f"between(t,{t - 0.55:.2f},{t - 0.05:.2f})" for t in dips[:30])
+    dip = f"volume='if({gate},0.12,1)':eval=frame," if gate else ""
     mixed = adir / "mix.wav"
     ffmpeg(["-i", str(narration), "-i", str(beds), "-filter_complex",
-            "[0:a]asplit=2[v][sc];[1:a][sc]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=450[duck];"
+            f"[0:a]asplit=2[v][sc];[1:a]{dip}anull[bd];[bd][sc]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=450[duck];"
             f"[v][duck]amix=inputs=2:normalize=0,loudnorm=I={acfg['loudness_lufs']}:TP=-1.5:LRA=11[out]",
             "-map", "[out]", "-ar", "48000", str(mixed)], "audio-mix")
     return mixed
