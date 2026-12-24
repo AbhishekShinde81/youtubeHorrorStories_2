@@ -83,6 +83,10 @@ def _freesound() -> str:
     return "Freesound OK" if r.ok else f"Freesound WARNING: status {r.status_code}, continuing without it if needed"
 
 
+class UploadBlocked(PreflightError):
+    """The YouTube key can't upload to the channel: make the video anyway, skip the upload."""
+
+
 def _youtube(config: dict) -> str:
     if not (ROOT / "token.json").exists():
         return "YouTube: no token.json, upload will be skipped"
@@ -90,17 +94,18 @@ def _youtube(config: dict) -> str:
     try:
         creds = _creds()
     except Exception as exc:  # noqa: BLE001
-        raise PreflightError(f"YOUTUBE_TOKEN_JSON can't be used ({str(exc)[:150]}). Run "
+        raise UploadBlocked(f"YOUTUBE_TOKEN_JSON can't be used ({str(exc)[:150]}). Run "
                              "`python -m studio.publish.youtube --authorize` again and update the secret.")
     try:
         return f"YouTube token OK, uploads to {check_channel(config, creds)}"
     except RuntimeError as exc:
-        raise PreflightError(f"Wrong YouTube channel: {exc}") from exc
+        raise UploadBlocked(f"Wrong YouTube channel: {exc}") from exc
 
 
-def run(config: dict, upload: bool) -> None:
+def run(config: dict, upload: bool) -> bool:
+    """Checks every key. Returns whether the upload can go ahead; raises only for keys the video needs."""
     if MOCK:
-        return
+        return upload
     checks = [lambda: _gemini(config) if config["llm"]["provider"] == "gemini" else "LLM: not Gemini, skipped",
               lambda: _cloudflare(config) if config["image"]["provider"] == "cloudflare" else "images: not Cloudflare",
               _freesound]
@@ -110,6 +115,9 @@ def run(config: dict, upload: bool) -> None:
     for check in checks:
         try:
             log("preflight", check())
+        except UploadBlocked as exc:
+            upload = False
+            log("preflight", f"UPLOAD SKIPPED (the video is still made and saved as the run's download): {exc}")
         except PreflightError as exc:
             errors.append(str(exc))
             log("preflight", f"FAIL: {exc}")
@@ -117,6 +125,7 @@ def run(config: dict, upload: bool) -> None:
             log("preflight", f"WARNING: check could not complete ({exc})")
     if errors:
         raise PreflightError("Fix these, then run again:\n- " + "\n- ".join(errors))
+    return upload
 
 
 def run_sample(config: dict) -> None:

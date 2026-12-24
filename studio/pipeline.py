@@ -112,7 +112,9 @@ def preproduction(llm: LLM, config: dict, history: dict, run_dir: Path, ep: dict
 def production(llm: LLM, config: dict, run_dir: Path, ep: dict) -> dict:
     size = resolution(config)
     style = ep["pitch"]["style"]
-    icfg = config["image"]
+    icfg = dict(config["image"])
+    if ep.get("long"):  # a long episode waits for tomorrow's free pictures instead of using watermarked ones
+        icfg["on_daily_cap"] = "wait"
     budget = images.Budget(config["motion"].get("max_cost_usd", 0))
     bible = ep["bible"]
 
@@ -132,6 +134,8 @@ def production(llm: LLM, config: dict, run_dir: Path, ep: dict) -> dict:
         try:
             res = visuals.keyframe(llm, shot, bible, style, icfg, out, size, budget)
             shot["image"], shot["qa"] = res["image"], res["qa"]
+        except images.DailyCapReached:
+            raise
         except Exception as exc:  # noqa: BLE001 - one bad frame shouldn't end the run
             fallbacks += 1
             log("keyframes", f"shot {shot.get('n')} failed ({str(exc)[:150]}); reusing location/previous frame")
@@ -247,6 +251,7 @@ def main() -> int:
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--no-upload", action="store_true")
     ap.add_argument("--resume", type=Path)
+    ap.add_argument("--minutes", type=float, default=0, help="target length for this episode only (e.g. 10)")
     args = ap.parse_args()
 
     config = load_config()
@@ -257,13 +262,21 @@ def main() -> int:
 
     upload = not args.no_upload and not MOCK
     try:
-        preflight.run(config, upload=upload)
+        upload = preflight.run(config, upload=upload)
     except preflight.PreflightError as exc:
         log("preflight", str(exc))
         return 1
 
     run_dir = args.resume or find_unfinished() or new_run_dir()
     ep = read_json(run_dir / "episode.json", {}) or {}
+    if args.minutes and "pitch" not in ep:
+        ep["target_minutes"] = args.minutes
+    if ep.get("target_minutes"):
+        config["channel"]["target_minutes"] = ep["target_minutes"]
+        ep["long"] = ep["target_minutes"] >= 7
+        if ep["long"] and "pitch" not in ep:  # long episodes: a journey story with a new turn every ~2 min
+            config["subgenres"] = [s for s in config["subgenres"] if "journey" in s or "highway" in s] or config["subgenres"]
+        log("pipeline", f"this episode: about {ep['target_minutes']:g} minutes")
     llm = LLM(config["llm"])
     log("pipeline", f"run dir {run_dir}{' (resuming saved progress)' if ep else ''}{' (MOCK)' if MOCK else ''}")
     try:
@@ -276,6 +289,11 @@ def main() -> int:
             ep["youtube"] = youtube.upload(config, Path(ep["final_video"]), Path(ep["thumbnail"]),
                                            ep["packaging"]["title"], ep["description"], tags)
             write_json(run_dir / "episode.json", ep)
+    except images.DailyCapReached:
+        made = sum(1 for s in ep.get("shots", []) if s.get("image") and Path(s["image"]).exists())
+        log("pipeline", f"PAUSED: today's free pictures are used up ({made} of {len(ep.get('shots', []))} shots done). "
+                        "Progress is saved; run again after 5:30 AM IST and it continues from here.")
+        return 0
     except Exception:
         traceback.print_exc()
         log("pipeline", f"FAILED. Progress is saved in {run_dir}; the next run continues from the last finished step.")

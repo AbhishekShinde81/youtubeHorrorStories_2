@@ -58,6 +58,14 @@ Example of the voice (never reuse its content):
   "She will come back for three nights," Thakuma said. "It only stops when someone answers.\""""
 
 
+def _long_note(words: int) -> str:
+    if words < 900:
+        return ""
+    return (f"\nThis is a LONG episode (~{words} words): a journey with a fresh turn about every 260 words"
+            " (a new place on the route, a new clue, a new encounter, a new rule broken), each turn scarier than"
+            " the last. Never pad: if a scene does not add dread or a clue, cut it.")
+
+
 def target_words(config: dict) -> int:
     wpm = config["writer"]["narration_wpm"]
     if config["channel"]["format"] == "short":
@@ -108,7 +116,7 @@ Setting: {pitch['setting']}
 POV: {pitch['pov']}
 Core fear: {pitch['core_fear']}
 Central rule or mystery: {pitch['rule_or_mystery']}
-Length: {words} words (+/- 10%).
+Length: {words} words (+/- 10%).{_long_note(words)}
 {beats}
 Structure in 4 acts: (1) normal world with one wrong detail, (2) escalation, (3) confrontation,
 (4) twist and final image. Mark each act. Plain words a 12-year-old understands; no technical

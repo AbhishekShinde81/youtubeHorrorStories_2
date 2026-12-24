@@ -22,7 +22,7 @@ CAMERA_MOVES = ["slow_push_in", "slow_pull_out", "pan_left", "pan_right", "tilt_
 
 def shots(llm: LLM, config: dict, pitch: dict, story: dict, bible: dict) -> list[dict]:
     style = styles.get(pitch["style"])
-    secs = "2-5" if config["channel"]["format"] == "short" else "4-7"  # ~35 pictures: fits the free image allowance
+    secs = "2-5" if config["channel"]["format"] == "short" else ("5-8" if config["channel"]["target_minutes"] >= 7 else "4-7")  # ~35 pictures: fits the free image allowance
     chars = ", ".join(f"{c['id']} ({c['name']})" for c in bible["characters"])
     locs = ", ".join(f"{l['id']} ({l['name']})" for l in bible["locations"])
     acts_txt = "\n".join(f"[ACT {a['act']}: {a['name']}]\n" + "\n".join(a["paragraphs"]) for a in story["acts"])

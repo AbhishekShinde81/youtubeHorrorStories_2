@@ -31,6 +31,8 @@ def character_sheets(bible: dict, style_name: str, cfg: dict, run_dir: Path, bud
     style = styles.get(style_name)
     d = run_dir / "characters"
     for c in bible["characters"]:
+        if c.get("card_image") and Path(c["card_image"]).exists():
+            continue
         outfit = costume_for(c, 1)
         sheet_prompt = (f"{style['sheet']}, character turnaround: full body front view, side view, back view, "
                         f"plus close-up face, same person in every view, {c['visual_prompt']}, wearing {outfit}, "
@@ -79,6 +81,8 @@ def _character_card(c: dict, out: Path) -> Path:
 def location_plates(bible: dict, style_name: str, cfg: dict, run_dir: Path, size, budget) -> None:
     style = styles.get(style_name)
     for loc in bible["locations"]:
+        if loc.get("plate_image") and Path(loc["plate_image"]).exists():
+            continue
         p = (f"{style['prompt']}, establishing shot, empty of people, {loc['visual_prompt']}, "
              f"{loc.get('time_of_day', '')}, {loc.get('weather', '')}, {loc.get('lighting', '')}, no text")
         loc["plate_image"] = str(images.generate(p, run_dir / "locations" / f"{loc['id']}.jpg", cfg, size, loc["seed"], budget=budget))

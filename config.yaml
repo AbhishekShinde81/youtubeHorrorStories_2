@@ -10,7 +10,7 @@ channel:
 
 schedule:
   cadence: "alternate"                # "daily" | "alternate" (every other day)
-  publish_hour_utc: 14                # YouTube publishAt hour; the workflow runs a few hours earlier
+  publish_hour_utc: 22                # YouTube publishAt hour: 22:00 UTC = 5 PM New York (EST), 3:30 AM IST
   publish_mode: "private"             # "private" (you review first) | "scheduled" (auto public at publish hour) | "public"
 
 llm:

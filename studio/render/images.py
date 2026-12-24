@@ -26,6 +26,13 @@ from ..core import FONTS, MOCK, env, log
 _last_call = {"pollinations": 0.0}
 
 
+class DailyCapReached(RuntimeError):
+    """Cloudflare's free daily allowance is used up and the run asked to wait for it (no fallback)."""
+
+
+CAP_MARKERS = ("daily free allocation", " 4029")
+
+
 class Budget:
     """Tracks paid spend for one run so optional paid providers never exceed config."""
 
@@ -236,6 +243,8 @@ def generate(prompt: str, out: Path, cfg: dict, size: tuple[int, int], seed: int
             raw.write_bytes(data)
             break
         except Exception as exc:  # noqa: BLE001 - provider errors vary widely
+            if prov == "cloudflare" and cfg.get("on_daily_cap") == "wait" and any(m in str(exc) for m in CAP_MARKERS):
+                raise DailyCapReached(str(exc)[:200]) from exc
             if i == len(chain) - 1:
                 raise
             log("images", f"{prov} unavailable ({str(exc)[:120]}); falling back to {chain[i + 1]}")
