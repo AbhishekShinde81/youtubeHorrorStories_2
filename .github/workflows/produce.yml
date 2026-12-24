@@ -123,19 +123,19 @@ jobs:
           git push || true
 
       - name: Upload episode package (video, thumbnail, storyboard, character sheets)
-        if: always()
+        # only this run's episode folder (EPISODE_DIR is set by the pipeline); the sample uses its own folder
+        if: always() && (env.EPISODE_DIR != '' || inputs.sample)
         uses: actions/upload-artifact@v7
         with:
           name: episode-${{ github.run_number }}
           path: |
-            output/*/final.mp4
-            output/*/thumbnail.jpg
-            output/*/episode.json
-            output/*/sample.json
-            output/*/ai_clips/
-            output/*/keyframes/shot_??.jpg
-            output/*/storyboard/
-            output/*/characters/*_card.png
-            output/*/locations/
+            ${{ env.EPISODE_DIR || 'output/*' }}/final.mp4
+            ${{ env.EPISODE_DIR || 'output/*' }}/thumbnail.jpg
+            ${{ env.EPISODE_DIR || 'output/*' }}/episode.json
+            ${{ env.EPISODE_DIR || 'output/*' }}/sample.json
+            ${{ env.EPISODE_DIR || 'output/*' }}/ai_clips/
+            ${{ env.EPISODE_DIR || 'output/*' }}/storyboard/
+            ${{ env.EPISODE_DIR || 'output/*' }}/characters/*_card.png
+            ${{ env.EPISODE_DIR || 'output/*' }}/locations/
           if-no-files-found: ignore
           retention-days: 14
