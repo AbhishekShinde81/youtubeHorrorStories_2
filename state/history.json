@@ -1,12 +1,15 @@
 {
   "premises": [
-    "A college student buys a 1990s CRT television at an estate sale that constantly broadcasts a crude 2D cartoon of a character in an identical room, acting out events 10 seconds ahead of real life."
+    "A college student buys a 1990s CRT television at an estate sale that constantly broadcasts a crude 2D cartoon of a character in an identical room, acting out events 10 seconds ahead of real life.",
+    "In 1978 Kanpur, a young boy is told by his Nani never to answer the third knock on the bedroom door after midnight, because the third knock is always a memory trying to come back inside."
   ],
   "styles": [
-    "cartoon_2d"
+    "cartoon_2d",
+    "vintage_film"
   ],
   "subgenres": [
-    "cursed object bought second-hand"
+    "cursed object bought second-hand",
+    "a story Grandmother (Dadi/Nani/Thakuma/Paati) told at night, framed by the grandchild remembering it"
   ],
   "episodes": [
     {
@@ -15,7 +18,15 @@
       "style": "cartoon_2d",
       "score": 7.78,
       "url": "https://youtu.be/Dihy8dAL4aE"
+    },
+    {
+      "date": "2026-12-25",
+      "title": "A Kanpur Boy's Midnight Rule About the Door",
+      "style": "vintage_film",
+      "score": 8.0,
+      "url": null
     }
   ],
-  "last_published_date": "2026-12-23"
+  "last_published_date": "2026-12-23",
+  "last_episode_date": "2026-12-25"
 }
